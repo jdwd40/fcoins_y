@@ -33,17 +33,18 @@ export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
           <span className="w-8 h-8 rounded-lg bg-brand text-[var(--on-brand)] grid place-items-center" aria-hidden="true">
             <Coins className="w-4 h-4" />
           </span>
-          <span className="font-display text-lg font-bold tracking-tight text-ink">Crypto Chaos</span>
+          {/* 768–1023px: the nav shares this row, so the wordmark steps aside. */}
+          <span className="font-display text-lg font-bold tracking-tight text-ink max-[359px]:sr-only md:hidden lg:inline">Crypto Chaos</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
+        <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 min-w-0" aria-label="Primary">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={'end' in item ? item.end : false}
               className={({ isActive }) =>
-                `px-3 py-2 rounded-lg text-sm font-semibold transition-colors min-h-[44px] inline-flex items-center ${
+                `px-2.5 lg:px-3 py-2 rounded-lg text-sm font-semibold transition-colors min-h-[44px] inline-flex items-center ${
                   isActive ? 'text-brand bg-accent-soft' : 'text-ink-dim hover:text-ink'
                 }`
               }
@@ -59,7 +60,7 @@ export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
               {account && (
                 <Link
                   to="/portfolio"
-                  className="hidden sm:flex flex-col items-end px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors"
+                  className="hidden sm:flex flex-col items-end px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors min-w-0"
                   aria-label={`Cash ${formatCurrency(account.cash)}, net worth ${formatCurrency(account.netWealth)} — open portfolio`}
                 >
                   <span className="font-mono text-sm font-bold text-ink tnum leading-tight">{formatCurrency(account.cash)}</span>
@@ -91,8 +92,10 @@ function AccountMenu({ isDark, onThemeToggle }: TopBarProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Phones (<640px) show compact cash in the button instead of the username;
-  // the username stays in the aria-label and at the top of the open menu.
+  // Phones (<640px) show compact cash in the button instead of the username.
+  // Below 1024px the button is an avatar (issue #31: a long username used to
+  // clip against the nav); the username stays in the aria-label and at the
+  // top of the open menu, and shows in the button from 1024px up.
   const compactCash = account
     ? `${account.cash < 0 ? '−' : ''}£${Math.abs(Math.round(account.cash)).toLocaleString('en-GB')}`
     : null;
@@ -128,13 +131,13 @@ function AccountMenu({ isDark, onThemeToggle }: TopBarProps) {
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Account menu for ${user?.username || 'player'}`}
-        className="flex items-center gap-2 min-h-[44px] px-3 rounded-lg border border-rule bg-surface-2 text-ink hover:border-rule-strong transition-colors"
+        className="flex items-center gap-2 min-h-[44px] min-w-[44px] justify-center px-3 rounded-lg border border-rule bg-surface-2 text-ink hover:border-rule-strong transition-colors shrink-0"
       >
         <UserIcon className="w-4 h-4" aria-hidden="true" />
         {compactCash !== null && (
           <span className="sm:hidden font-mono text-sm font-semibold tnum max-w-[6rem] truncate">{compactCash}</span>
         )}
-        <span className={`text-sm font-semibold max-w-[7rem] truncate ${compactCash !== null ? 'hidden sm:inline' : ''}`}>
+        <span className="hidden lg:inline text-sm font-semibold max-w-[9rem] truncate">
           {user?.username || 'Account'}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-ink-mute" aria-hidden="true" />

@@ -9,6 +9,9 @@ export interface ShellServices {
   openAuth: (tab?: AuthTab) => void;
   openTrade: (coinId: number, side?: 'BUY' | 'SELL') => void;
   openHowToPlay: () => void;
+  /** Issue #31: the coin page asks for the Buy/Sell dock once its inline
+   *  trade buttons have scrolled out of view (null hides it again). */
+  setTradeDock: (coinId: number | null) => void;
 }
 
 const ShellServicesContext = createContext<ShellServices | undefined>(undefined);

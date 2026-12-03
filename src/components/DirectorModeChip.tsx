@@ -12,7 +12,8 @@ export function DirectorModeChip({ mode, timeLeft }: { mode: PersistentDirectorM
   return (
     <Badge tone={meta.tone}>
       <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-      Director: {meta.label}
+      <span className="hidden sm:inline">Director:</span>
+      <span className="sr-only sm:hidden">Director:</span> {meta.label}
       {timeLeft && (
         <>
           <span className="font-mono tnum text-ink-mute" aria-hidden="true">· {timeLeft}</span>

@@ -72,6 +72,7 @@ const MARGIN_TOP = 10;
 const MARGIN_BOTTOM = 24;
 const AXIS_GAP = 6;
 const CHAR_PX = 6.4; // 10px JetBrains Mono advance, rounded up
+const PRICE_TAG_CLEARANCE = 16; // px either side of the live-price tag kept free of tick labels
 
 interface LoadedHistory {
   key: string;
@@ -356,12 +357,18 @@ export function CandlestickChart({
                 {/* Price grid + axis labels (right). */}
                 {chart.yTicks.map((value) => {
                   const y = yForPrice(value, chart.domain, chart.plotHeight);
+                  // Issue #31: the live-price tag owns its slice of the axis —
+                  // a tick label that would sit under or against it is dropped
+                  // (its grid line stays).
+                  const underTag = chart.latestY !== null && Math.abs(y - chart.latestY) < PRICE_TAG_CLEARANCE;
                   return (
                     <g key={`y-${value}`}>
                       <line className="candle-grid" x1={0} x2={chart.plotWidth} y1={y} y2={y} />
-                      <text className="candle-axis-text" x={chart.plotWidth + AXIS_GAP} y={y} dominantBaseline="middle">
-                        {formatPrice(value)}
-                      </text>
+                      {!underTag && (
+                        <text className="candle-axis-text" x={chart.plotWidth + AXIS_GAP} y={y} dominantBaseline="middle">
+                          {formatPrice(value)}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
