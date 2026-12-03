@@ -2,7 +2,7 @@
 // Auth, Toast and Persistent providers plus a router, with the shell
 // services recorded instead of opening dialogs. Import ./dom.js first.
 import type { ReactNode } from 'react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { render } from '@testing-library/react';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../context/ToastContext';

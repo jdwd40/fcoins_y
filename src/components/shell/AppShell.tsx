@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router';
 import { TopBar } from './TopBar.tsx';
 import { WorldStrip } from './WorldStrip.tsx';
 import { BottomTabBar } from './BottomTabBar.tsx';

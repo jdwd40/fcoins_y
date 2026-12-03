@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Crown, Flame, Zap } from 'lucide-react';
 import { usePersistent } from '../../context/PersistentContext.tsx';
 import { DirectorModeChip } from '../DirectorModeChip.tsx';
