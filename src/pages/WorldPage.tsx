@@ -195,6 +195,46 @@ export function WorldPage() {
         />
       </div>
 
+      {/* Issue #42: Market pulse sits with the Director and climate summary;
+          the longer event and Director logs follow. */}
+      <Card className="p-5" aria-label="Market pulse">
+        <h2 className="font-display font-bold text-ink mb-3">Market pulse</h2>
+        {/* Phone: one full-width row per stat (label left, value right) so long
+            values never overflow; three columns from sm. */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
+            <div className="label sm:mb-1">Index now</div>
+            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
+              {statsData ? formatCurrency(statsData.currentValue) : '—'}
+            </div>
+          </div>
+          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
+            <div className="label sm:mb-1">24h high</div>
+            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
+              {dayRange ? formatCurrency(dayRange.high) : '—'}
+            </div>
+          </div>
+          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
+            <div className="label sm:mb-1">24h low</div>
+            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
+              {dayRange ? formatCurrency(dayRange.low) : '—'}
+            </div>
+          </div>
+        </div>
+        {/* Issue #33: the status line is always mounted with its height
+            reserved (2 lines on phones, 1 from sm), so its arrival does not
+            push the chart down. */}
+        <p className="text-sm text-ink-dim mb-3 min-h-[2.5rem] sm:min-h-[1.25rem]" role="status">
+          {statusData?.currentCycle && (
+            <>
+              Last tick: <strong className="text-ink">{TICK_TYPE_COPY[statusData.currentCycle.type] ?? statusData.currentCycle.type}</strong>
+              {' · '}next price tick in <span className="font-mono tnum">{statusData.currentCycle.timeRemaining}</span>
+            </>
+          )}
+        </p>
+        <MarketValueChart refreshTrigger={0} />
+      </Card>
+
       {/* Live events feed */}
       <Card className="p-5" aria-label="Live coin events">
         <h2 className="font-display font-bold text-ink mb-3">Live events</h2>
@@ -315,44 +355,6 @@ export function WorldPage() {
         </div>
       </Card>
 
-      {/* Market pulse */}
-      <Card className="p-5" aria-label="Market pulse">
-        <h2 className="font-display font-bold text-ink mb-3">Market pulse</h2>
-        {/* Phone: one full-width row per stat (label left, value right) so long
-            values never overflow; three columns from sm. */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
-          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
-            <div className="label sm:mb-1">Index now</div>
-            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
-              {statsData ? formatCurrency(statsData.currentValue) : '—'}
-            </div>
-          </div>
-          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
-            <div className="label sm:mb-1">24h high</div>
-            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
-              {dayRange ? formatCurrency(dayRange.high) : '—'}
-            </div>
-          </div>
-          <div className="stat-cell flex flex-wrap items-baseline justify-between gap-x-3 sm:block">
-            <div className="label sm:mb-1">24h low</div>
-            <div className="font-mono text-base sm:text-lg font-semibold text-ink tnum [overflow-wrap:anywhere]">
-              {dayRange ? formatCurrency(dayRange.low) : '—'}
-            </div>
-          </div>
-        </div>
-        {/* Issue #33: the status line is always mounted with its height
-            reserved (2 lines on phones, 1 from sm), so its arrival does not
-            push the chart down. */}
-        <p className="text-sm text-ink-dim mb-3 min-h-[2.5rem] sm:min-h-[1.25rem]" role="status">
-          {statusData?.currentCycle && (
-            <>
-              Last tick: <strong className="text-ink">{TICK_TYPE_COPY[statusData.currentCycle.type] ?? statusData.currentCycle.type}</strong>
-              {' · '}next price tick in <span className="font-mono tnum">{statusData.currentCycle.timeRemaining}</span>
-            </>
-          )}
-        </p>
-        <MarketValueChart refreshTrigger={0} />
-      </Card>
     </div>
   );
 }

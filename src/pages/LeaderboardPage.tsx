@@ -73,19 +73,26 @@ export function LeaderboardPage() {
       ) : (
         <>
           {/* Podium: backend rank verbatim */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Top three">
+          {/* Issue #42: three across only while each card has room for a name
+              and net worth at the current text size; otherwise they stack,
+              in the leaderboard's own order. */}
+          <div className="podium" aria-label="Top three">
             {podium.map((entry) => (
               <Card
                 key={entry.accountId}
-                className={`p-3 sm:p-4 text-center ${entry.rank === 1 ? 'border-golden/60' : ''}`}
+                className={`p-3 sm:p-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${entry.rank === 1 ? 'border-golden/60' : ''}`}
               >
-                {entry.rank === 1 && <Crown className="w-5 h-5 text-golden mx-auto mb-1" aria-label="Leader" />}
-                <div className="font-mono text-lg font-bold text-ink tnum">#{entry.rank}</div>
-                <div className="font-semibold text-ink truncate text-sm mt-1">{entry.username}</div>
-                <div className="text-xs text-ink-mute">
-                  {entry.isBot ? `Bot${entry.personality ? ` · ${personalityLabel(entry.personality)}` : ''}` : 'Player'}
+                <div className="flex items-center gap-2 min-w-0 flex-1 basis-[9rem]">
+                  <span className="font-mono text-lg font-bold text-ink tnum shrink-0">#{entry.rank}</span>
+                  {entry.rank === 1 && <Crown className="w-5 h-5 text-golden shrink-0" aria-label="Leader" />}
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink text-sm [overflow-wrap:anywhere]">{entry.username}</span>
+                    <span className="block text-xs text-ink-mute">
+                      {entry.isBot ? `Bot${entry.personality ? ` · ${personalityLabel(entry.personality)}` : ''}` : 'Player'}
+                    </span>
+                  </span>
                 </div>
-                <div className={`font-mono text-sm tnum mt-1 ${entry.netWorth < 0 ? 'text-down' : 'text-ink'}`}>
+                <div className={`font-mono text-sm font-semibold tnum ml-auto [overflow-wrap:anywhere] ${entry.netWorth < 0 ? 'text-down' : 'text-ink'}`}>
                   {formatCurrency(entry.netWorth)}
                 </div>
               </Card>

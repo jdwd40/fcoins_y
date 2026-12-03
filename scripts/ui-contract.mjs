@@ -863,6 +863,23 @@ assert.match(marketPage, /flex flex-wrap items-center gap-x-1\.5 gap-y-1/);
 assert.match(marketPage, /flex-1 min-w-\[3\.5rem\]/);
 // Issue #31: tick labels never sit under the live-price tag.
 assert.match(chart, /PRICE_TAG_CLEARANCE/);
+// Issue #42: mobile page priorities.
+const leaderboardPage42 = read('src/pages/LeaderboardPage.tsx');
+const worldPage42 = read('src/pages/WorldPage.tsx');
+assert.match(marketPage, /<span className="sm:hidden">Start playing<\/span>/, 'short guest intro on phones');
+assert.match(marketPage, /How to play/);
+assert.match(leaderboardPage42, /className="podium" aria-label="Top three"/);
+assert.match(styles, /\.podium > \* \{\s*flex: 1 1 calc\(\(34rem \* var\(--text-scale\) - 100%\) \* 999\);/);
+assert.ok(
+  worldPage42.indexOf('aria-label="Market pulse"') < worldPage42.indexOf('aria-label="Live coin events"') &&
+    worldPage42.indexOf('aria-label="Market climate"') < worldPage42.indexOf('aria-label="Market pulse"'),
+  'Market pulse sits after the Director/climate summary and before the logs'
+);
+assert.ok(
+  portfolioPage.indexOf('label="Available cash"') < portfolioPage.indexOf('Net worth <InfoTip'),
+  'Portfolio leads with available cash'
+);
+assert.match(portfolioPage, /data-testid="jump-to-transactions"/);
 // Issue #40: one text-size setting (Small 16 / Standard 18 default / Large 21)
 // scales every typography token, both charts included; it is applied before
 // first paint, saved on the device, and reachable by guests and players.
