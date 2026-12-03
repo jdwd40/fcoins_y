@@ -594,3 +594,79 @@ export function describeCandles(input: CandleDescriptionInput): string {
   }
   return text;
 }
+
+// --- Candle inspection (issue #41) -------------------------------------------
+// Pure helpers behind tap / keyboard selection, the readout and the data view.
+
+/** Index of the candle whose centre is nearest to plot x (px), or -1. */
+export function nearestCandleIndex(shapes: readonly Pick<CandleShape, 'x'>[], x: number): number {
+  if (!Number.isFinite(x) || shapes.length === 0) return -1;
+  let best = 0;
+  let bestDistance = Infinity;
+  shapes.forEach((shape, index) => {
+    const distance = Math.abs(shape.x - x);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  });
+  return best;
+}
+
+/**
+ * Keep a selection across a refresh, range re-bucketing or resize: the candle
+ * whose slot CONTAINS the selected time. Returns -1 when that moment has left
+ * the window (the caller then falls back to the latest candle).
+ */
+export function findCandleIndexAt(
+  candles: readonly Pick<Candle, 't'>[],
+  slotMs: number,
+  selectedT: number | null
+): number {
+  if (selectedT === null || !Number.isFinite(selectedT)) return -1;
+  const span = Number.isFinite(slotMs) && slotMs > 0 ? slotMs : 1;
+  for (let i = candles.length - 1; i >= 0; i -= 1) {
+    const start = candles[i].t;
+    if (selectedT >= start) return selectedT < start + span ? i : -1;
+  }
+  return -1;
+}
+
+/** Arrow / Home / End movement through `count` candles; null = not a move. */
+export function stepCandleIndex(current: number, count: number, key: string): number | null {
+  if (count <= 0) return null;
+  const last = count - 1;
+  // Nothing selected yet: start from the latest candle.
+  const from = current >= 0 && current <= last ? current : null;
+  switch (key) {
+    case 'ArrowLeft':
+      return from === null ? last : Math.max(0, from - 1);
+    case 'ArrowRight':
+      return from === null ? last : Math.min(last, from + 1);
+    case 'Home':
+      return 0;
+    case 'End':
+      return last;
+    default:
+      return null;
+  }
+}
+
+/** "30s", "1m", "5m", "1h" — the span one drawn candle covers. */
+export function candleSpanLabel(slotMs: number): string {
+  if (!Number.isFinite(slotMs) || slotMs <= 0) return '';
+  if (slotMs < 60_000) return `${Math.round(slotMs / 1000)}s`;
+  if (slotMs < 3_600_000) return `${Math.round(slotMs / 60_000)}m`;
+  const hours = slotMs / 3_600_000;
+  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
+}
+
+/** Candle start time, with seconds only when candles are shorter than 1m. */
+export function formatCandleTime(t: number, slotMs: number): string {
+  if (!Number.isFinite(t)) return '—';
+  return new Date(t).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(slotMs < 60_000 ? { second: '2-digit' as const } : {})
+  });
+}

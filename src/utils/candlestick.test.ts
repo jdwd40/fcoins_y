@@ -7,6 +7,10 @@ import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  candleSpanLabel,
+  findCandleIndexAt,
+  nearestCandleIndex,
+  stepCandleIndex,
   aggregateCandles,
   aggregateSanitized,
   candleTargetFor,
@@ -662,5 +666,53 @@ describe('connectCandles (issue #34)', () => {
       assert.equal(series.candles[i].t - series.candles[i - 1].t, 60_000, 'no empty slot');
       assert.equal(series.candles[i].open, series.candles[i - 1].close, 'no floating body');
     }
+  });
+});
+
+describe('candle inspection (issue #41)', () => {
+  const candles = [0, 1, 2, 3].map((i) => ({ t: 1_000_000 + i * 60_000 }));
+
+  it('picks the candle nearest to a tap', () => {
+    const shapes = [{ x: 10 }, { x: 30 }, { x: 50 }];
+    assert.equal(nearestCandleIndex(shapes, 0), 0);
+    assert.equal(nearestCandleIndex(shapes, 38), 1);
+    assert.equal(nearestCandleIndex(shapes, 41), 2);
+    assert.equal(nearestCandleIndex(shapes, 999), 2);
+    assert.equal(nearestCandleIndex([], 10), -1);
+    assert.equal(nearestCandleIndex(shapes, NaN), -1);
+  });
+
+  it('keeps a selection by time across a refresh or re-bucketing', () => {
+    assert.equal(findCandleIndexAt(candles, 60_000, 1_000_000 + 60_000), 1);
+    // The same moment after the window slid forward by one candle.
+    assert.equal(findCandleIndexAt(candles.slice(1), 60_000, 1_000_000 + 60_000), 0);
+    // Re-bucketed to 2-minute candles: the containing candle is selected.
+    const wide = [{ t: 1_000_000 }, { t: 1_000_000 + 120_000 }];
+    assert.equal(findCandleIndexAt(wide, 120_000, 1_000_000 + 60_000), 0);
+    // Left the window, in a gap, or nothing selected: no selection.
+    assert.equal(findCandleIndexAt(candles.slice(2), 60_000, 1_000_000), -1);
+    assert.equal(findCandleIndexAt([{ t: 0 }, { t: 600_000 }], 60_000, 300_000), -1);
+    assert.equal(findCandleIndexAt(candles, 60_000, null), -1);
+    assert.equal(findCandleIndexAt([], 60_000, 1_000_000), -1);
+  });
+
+  it('steps with the arrow, Home and End keys and clamps at the ends', () => {
+    assert.equal(stepCandleIndex(-1, 4, 'ArrowLeft'), 3, 'first press starts at the latest candle');
+    assert.equal(stepCandleIndex(-1, 4, 'ArrowRight'), 3);
+    assert.equal(stepCandleIndex(2, 4, 'ArrowLeft'), 1);
+    assert.equal(stepCandleIndex(0, 4, 'ArrowLeft'), 0);
+    assert.equal(stepCandleIndex(3, 4, 'ArrowRight'), 3);
+    assert.equal(stepCandleIndex(2, 4, 'Home'), 0);
+    assert.equal(stepCandleIndex(1, 4, 'End'), 3);
+    assert.equal(stepCandleIndex(1, 4, 'a'), null);
+    assert.equal(stepCandleIndex(0, 0, 'ArrowLeft'), null);
+  });
+
+  it('labels the span of one candle', () => {
+    assert.equal(candleSpanLabel(30_000), '30s');
+    assert.equal(candleSpanLabel(60_000), '1m');
+    assert.equal(candleSpanLabel(300_000), '5m');
+    assert.equal(candleSpanLabel(3_600_000), '1h');
+    assert.equal(candleSpanLabel(0), '');
   });
 });

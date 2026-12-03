@@ -200,7 +200,7 @@ export function CoinPage() {
       <div className="lg:grid lg:grid-cols-3 lg:gap-6">
         <div className="lg:col-span-2 min-w-0 space-y-4">
           {/* Chart */}
-          <Card className="p-4 sm:p-5">
+          <Card className="px-3 py-4 sm:p-5">
             <CandlestickChart
               key={coin.coinId}
               coinId={coin.coinId}
@@ -210,6 +210,7 @@ export function CoinPage() {
               averageEntryPrice={owned && holding ? holding.averageEntryPrice : null}
               heightClass="h-[260px] sm:h-[420px]"
               showCurrentPrice={false}
+              livePrice={coin.currentPrice}
             />
           </Card>
 

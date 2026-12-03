@@ -1035,7 +1035,24 @@ assert.doesNotMatch(chart, /chart\.js|react-chartjs-2/);
 assert.match(chart, /<svg/);
 assert.match(chart, /role="img" aria-label=\{ariaLabel\}/);
 assert.match(chart, /describeCandles\(/);
-assert.equal((chart.match(/onClick=/g) || []).length, 2, 'only the range buttons and Retry are clickable');
+// Issue #41: the chart is now inspectable — tap / arrow keys select a candle
+// (remembered by TIME), a readout labels "Latest candle" vs "Live price",
+// "View data" lists the same values and "Expand chart" opens the shared
+// Dialog. Still no trade path (next assertion) and no touch handlers, so a
+// vertical swipe over the plot scrolls the page.
+assert.doesNotMatch(chart, /onTouch|onPointer|touch-action/);
+assert.match(chart, /findCandleIndexAt\(drawn, slotMs, selectedT\)/);
+assert.match(chart, /stepCandleIndex\(selectedIndex, drawn\.length, event\.key\)/);
+assert.match(chart, /nearestCandleIndex\(chart\.layout\.shapes, x\)/);
+assert.match(chart, /'Selected candle' : 'Latest candle'/);
+assert.match(chart, /Live price/);
+assert.match(chart, /'Hide data' : 'View data'/);
+assert.match(chart, /<caption className="sr-only">/);
+assert.match(chart, /Expand chart/);
+assert.match(chart, /<Dialog\s+open=\{expandOpen\}/);
+assert.match(chart, /Close chart/);
+assert.match(chart, /livePrice\?: number \| null/);
+assert.match(coinPage, /livePrice=\{coin\.currentPrice\}/, 'header and chart share one live quote');
 assert.doesNotMatch(chart, /openTrade|TradeTicket|trade\(|usePersistent/, 'chart can never trigger a trade');
 assert.match(chart, /Loading price history…/);
 assert.match(chart, /Price history unavailable/);
