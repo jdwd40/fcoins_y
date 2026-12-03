@@ -13,6 +13,11 @@ export interface StrictAssert {
   match(value: string, regExp: RegExp, message?: string): void;
   ok(value: unknown, message?: string): asserts value;
   throws(block: () => unknown, error?: RegExp | (new (...args: never[]) => Error) | object, message?: string): void;
+  rejects(
+    promise: Promise<unknown>,
+    error?: RegExp | (new (...args: never[]) => Error) | ((err: unknown) => boolean),
+    message?: string
+  ): Promise<void>;
 }
 
 export declare const assert: StrictAssert;
