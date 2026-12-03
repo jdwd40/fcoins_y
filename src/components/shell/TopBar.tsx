@@ -29,12 +29,12 @@ export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
   return (
     <header className="sticky top-0 z-40 bg-surface/85 backdrop-blur-md border-b border-rule">
       <div className="game-shell flex items-center justify-between gap-3 min-h-[56px] py-1.5">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0 min-h-[44px]" aria-label="Crypto Chaos home">
-          <span className="w-8 h-8 rounded-lg bg-brand text-[var(--on-brand)] grid place-items-center" aria-hidden="true">
+        <Link to="/" className="flex items-center gap-2.5 min-w-[44px] shrink min-h-[44px]" aria-label="Crypto Chaos home">
+          <span className="w-8 h-8 shrink-0 rounded-lg bg-brand text-[var(--on-brand)] grid place-items-center" aria-hidden="true">
             <Coins className="w-4 h-4" />
           </span>
           {/* 768–1023px: the nav shares this row, so the wordmark steps aside. */}
-          <span className="font-display text-lg font-bold tracking-tight text-ink max-[359px]:sr-only md:hidden lg:inline">Crypto Chaos</span>
+          <span className="brand-wordmark truncate font-display text-lg font-bold tracking-tight text-ink max-[389px]:sr-only md:hidden lg:inline">Crypto Chaos</span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 min-w-0" aria-label="Primary">

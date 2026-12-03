@@ -135,12 +135,13 @@ export function PortfolioPage() {
         </div>
 
         <div className="stat-grid">
+          {/* Issue #42: what you can spend and what you hold come first. */}
+          <Stat label="Available cash" value={formatCurrency(account.cash)} />
+          <Stat label="Holdings value" value={formatCurrency(account.holdingsValue)} />
           <Stat
             label={<>Net worth <InfoTip label="Net worth" text="Cash plus live holdings value, minus debt. This is your leaderboard score." /></>}
             value={formatCurrency(account.netWealth)}
           />
-          <Stat label="Cash" value={formatCurrency(account.cash)} />
-          <Stat label="Holdings value" value={formatCurrency(account.holdingsValue)} />
           <Stat
             label="Overall P/L"
             value={`${formatSignedGbp(overallPnl)}`}
@@ -168,6 +169,28 @@ export function PortfolioPage() {
             <div className="bg-golden h-full flex-1" />
           </div>
         </div>
+        {/* Issue #42: recent activity is one tap from the top of the page. */}
+        <button
+          type="button"
+          data-testid="jump-to-transactions"
+          onClick={() => {
+            ledgerRef.current?.scrollIntoView({ block: 'start' });
+            ledgerRef.current?.focus({ preventScroll: true });
+          }}
+          className="mt-4 w-full flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 min-h-[44px] rounded-[10px] border border-rule bg-surface-2 px-3 py-2 text-left hover:border-rule-strong transition-colors"
+        >
+          <span className="min-w-0">
+            <span className="block label">Recent activity</span>
+            <span className="block text-sm text-ink [overflow-wrap:anywhere]">
+              {transactions === null
+                ? 'Loading…'
+                : transactions.length === 0
+                  ? 'No trades yet'
+                  : <>Last: {transactions[0].type === 'BUY' ? 'Bought' : 'Sold'} {transactions[0].symbol} · <span className="font-mono tnum">{formatCurrency(transactions[0].totalAmount)}</span></>}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-brand whitespace-nowrap ml-auto">Transactions ↓</span>
+        </button>
         {accountError && (
           <p className="text-xs text-warn mt-3" role="status">
             Account refresh failed — showing the last synced figures. {accountError}

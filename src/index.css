@@ -293,6 +293,33 @@
     .game-shell { padding-inline: 2rem; }
   }
 
+  /* Issue #42: with Large text the header wordmark steps aside on phones
+     (the logo mark remains the home link) so account controls always fit. */
+  @media (max-width: 429px) {
+    [data-text-size='large'] .brand-wordmark {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+  }
+
+  /* Issue #42: the Ranks podium is three across only when the row is wider
+     than the breakpoint (which grows with the text size); below it every
+     card takes the full width. One switch, never a 2 + 1 split. */
+  .podium {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .podium > * {
+    flex: 1 1 calc((34rem * var(--text-scale) - 100%) * 999);
+    min-width: 30%;
+    max-width: 100%;
+  }
+
   /* Issue #40: stat tiles sit side by side only while each has room for its
      figure at the current text size; otherwise they stack. */
   .stat-grid {

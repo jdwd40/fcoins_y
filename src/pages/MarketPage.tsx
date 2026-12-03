@@ -78,7 +78,7 @@ export function MarketPage() {
       {user ? <AccountSummaryCard /> : <SignedOutHero />}
 
       {signals !== null && (movers.rising.length > 0 || movers.falling.length > 0) && (
-        <section aria-label="Top movers" className="mt-5">
+        <section aria-label="Top movers" className="mt-3 sm:mt-5">
           <div className="flex gap-4 overflow-x-auto world-strip-scroll pb-1">
             {movers.rising.length > 0 && (
               <MoverGroup label="Rising · 1m" icon={<TrendingUp className="w-3.5 h-3.5 text-up" aria-hidden="true" />} coins={movers.rising} />
@@ -90,7 +90,7 @@ export function MarketPage() {
         </section>
       )}
 
-      <div className="mt-5 lg:grid lg:grid-cols-3 lg:gap-6">
+      <div className="mt-3 sm:mt-5 lg:grid lg:grid-cols-3 lg:gap-6">
         <section aria-label="Market board" className="lg:col-span-2 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter coins">
@@ -225,24 +225,27 @@ export function MarketPage() {
 function SignedOutHero() {
   const { openAuth, openHowToPlay } = useShellServices();
   return (
-    <Card className="p-6 sm:p-10 text-center overflow-hidden">
-      <p className="label text-brand mb-3">The after-hours exchange</p>
-      <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-ink leading-tight max-w-2xl mx-auto">
+    // Issue #42: on phones the intro is a short banner so the first coin is
+    // on screen; the full hero returns from sm.
+    <Card className="p-4 sm:p-10 sm:text-center overflow-hidden">
+      <p className="label text-brand mb-3 hidden sm:block">The after-hours exchange</p>
+      <h1 className="font-display text-xl sm:text-5xl font-bold tracking-tight text-ink leading-tight max-w-2xl mx-auto">
         A fantasy coin market that never sleeps.
       </h1>
-      <p className="text-ink-dim text-sm sm:text-base mt-4 max-w-xl mx-auto">
-        Coins rise, fall and die around the clock while the Director stirs the pot. Start with
-        £10,000 virtual cash and out-trade the bots.
+      <p className="text-ink-dim text-sm sm:text-base mt-1 sm:mt-4 max-w-xl mx-auto">
+        <span className="hidden sm:inline">Coins rise, fall and die around the clock while the Director stirs the pot. </span>
+        Start with £10,000 virtual cash and out-trade the bots.
       </p>
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-6">
-        <Button variant="primary" onClick={() => openAuth('register')} className="w-full sm:w-auto">
-          Start with £10,000 virtual cash
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-center gap-2 sm:gap-3 mt-3 sm:mt-6">
+        <Button variant="primary" onClick={() => openAuth('register')} className="flex-1 sm:flex-none min-w-[9rem] sm:w-auto">
+          <span className="sm:hidden">Start playing</span>
+          <span className="hidden sm:inline">Start with £10,000 virtual cash</span>
         </Button>
-        <Button variant="ghost" onClick={openHowToPlay} className="w-full sm:w-auto">
+        <Button variant="ghost" onClick={openHowToPlay} className="flex-1 sm:flex-none min-w-[9rem] sm:w-auto">
           <HelpCircle className="w-4 h-4" aria-hidden="true" /> How to play
         </Button>
       </div>
-      <p className="text-xs text-ink-mute mt-4">Virtual GBP only — no real money, ever.</p>
+      <p className="text-xs text-ink-mute mt-4 hidden sm:block">Virtual GBP only — no real money, ever.</p>
     </Card>
   );
 }
