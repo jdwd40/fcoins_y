@@ -161,3 +161,46 @@ test('issue #55 consumer check: a precise sub-£1 average entry renders as the r
   assert.equal(formatPrice(1000 / 9182.73645546), '£0.1089');
   assert.equal(formatPrice(0.11), '£0.1100'); // what the old rounded value displayed
 });
+
+// Issue #52: edge cases that mutation testing showed were never pinned.
+
+test('validateTradeAmount rejects 0, negative and non-finite quantities on its own (the review re-check relies on it)', () => {
+  for (const quantity of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const v = validateTradeAmount({ ...BUY, quantity });
+    assert.equal(v.error, 'Enter a quantity greater than 0', String(quantity));
+    assert.equal(v.quantity, null, String(quantity));
+    assert.equal(v.estimatedTotal, 0, String(quantity));
+    assert.equal(v.canReview, false, String(quantity));
+  }
+});
+
+test('a coin with no live price (0, negative or NaN) cannot be traded', () => {
+  for (const price of [0, -0.5, Number.NaN]) {
+    const v = validateTradeAmount({ ...BUY, price, quantity: 10 });
+    assert.equal(v.error, 'This coin has no live price right now.', String(price));
+    assert.equal(v.quantity, null, String(price));
+    assert.equal(v.estimatedTotal, 0, String(price));
+    assert.equal(v.canReview, false, String(price));
+  }
+  const snapshot = createReviewSnapshot({ userId: '7', side: 'BUY', coinId: 101, symbol: 'PLD', quantity: 10, price: 0.1089, cash: 1000, heldQuantity: 0 });
+  assert.equal(reviewDrift(snapshot, { price: 0, cash: 1000, heldQuantity: 0 }).blockingError, 'This coin has no live price right now.');
+});
+
+test('an invalid form never reports an estimated total', () => {
+  for (const raw of ['', '-1', 'abc', 'Infinity']) {
+    assert.equal(validateTradeForm({ ...BUY, raw }).estimatedTotal, 0, raw);
+  }
+});
+
+test('selling the whole holding leaves exactly 0 held, and the review never shows a negative holding', () => {
+  const all = createReviewSnapshot({ userId: '7', side: 'SELL', coinId: 101, symbol: 'PLD', quantity: 50, price: 2, cash: 0, heldQuantity: 50 });
+  assert.equal(all.holdingAfter, 0);
+  const over = createReviewSnapshot({ userId: '7', side: 'SELL', coinId: 101, symbol: 'PLD', quantity: 60, price: 2, cash: 0, heldQuantity: 50 });
+  assert.equal(over.holdingAfter, 0);
+});
+
+test('the placeholder is typeable: whole units from 1 up, never a thousands separator', () => {
+  assert.equal(quantityPlaceholder(0.01), '10000'); // not "10,000", which the field would reject
+  assert.equal(quantityPlaceholder(66.67), '2'); // 1.5 units rounds to a whole unit
+  assert.equal(quantityPlaceholder(100), '1');
+});
