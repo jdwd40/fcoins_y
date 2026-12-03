@@ -21,6 +21,7 @@ export function AppShell() {
   const [tradeCoinId, setTradeCoinId] = useState<number | null>(null);
   const [tradeSide, setTradeSide] = useState<'BUY' | 'SELL'>('BUY');
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const [dockCoinId, setDockCoinId] = useState<number | null>(null);
 
   // Scroll to top on every route change.
   useEffect(() => {
@@ -37,7 +38,8 @@ export function AppShell() {
         setTradeCoinId(coinId);
         setTradeSide(side);
       },
-      openHowToPlay: () => setHowToPlayOpen(true)
+      openHowToPlay: () => setHowToPlayOpen(true),
+      setTradeDock: setDockCoinId
     }),
     []
   );
@@ -61,7 +63,7 @@ export function AppShell() {
             </p>
           </div>
         </footer>
-        <BottomTabBar />
+        <BottomTabBar dockCoinId={dockCoinId} onTrade={services.openTrade} />
       </div>
 
       <AuthDialog open={authOpen} tab={authTab} onTabChange={setAuthTab} onClose={() => setAuthOpen(false)} />

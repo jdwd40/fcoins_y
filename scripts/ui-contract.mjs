@@ -594,14 +594,22 @@ assert.match(topBar, /theme/i);
 // freshness pill, World link.
 assert.match(worldStrip, /DirectorModeChip/);
 assert.match(worldStrip, /regimeLabel\(regime\)/);
-assert.match(worldStrip, /Golden · \{golden\.symbol\}/);
-assert.match(worldStrip, /Demon · \{demon\.symbol\}/);
+// Issue #31: phones show the symbol alone (the "Golden ·" / "Demon ·" words
+// hide below 640px); the link's aria-label always carries the full name.
+assert.match(worldStrip, /Golden ·<\/span> \{golden\.symbol\}/);
+assert.match(worldStrip, /Demon ·<\/span> \{demon\.symbol\}/);
+assert.match(worldStrip, /aria-label=\{`Golden coin \$\{golden\.name\}`\}/);
+assert.match(worldStrip, /aria-label=\{`Demon coin \$\{demon\.name\}`\}/);
 assert.match(worldStrip, /activeEventCount\(runtime\)/);
 assert.match(worldStrip, /FreshnessPill/);
 assert.match(worldStrip, /World ›/);
-assert.match(worldStrip, /world-strip-scroll/);
+// Issue #31: the strip WRAPS (no sideways scroll, no clipped chips).
+assert.match(worldStrip, /className="world-strip py-2"/);
+assert.doesNotMatch(worldStrip, /world-strip-scroll/);
+assert.match(styles, /\.world-strip \{[\s\S]*?flex-wrap: wrap/);
 // Freshness pill: live vs reconnecting.
-assert.match(freshnessPill, /Live · \{secondsAgo\}s ago/);
+assert.match(freshnessPill, /Live<span className="hidden sm:inline"> · \{secondsAgo\}s ago<\/span>/);
+assert.match(freshnessPill, /updated \$\{secondsAgo\} seconds ago/);
 assert.match(freshnessPill, /Reconnecting…/);
 assert.match(freshnessPill, /signalsSyncedAt/);
 assert.match(freshnessPill, /15000/);
@@ -738,7 +746,31 @@ assert.match(coinPage, /profit|loss/);
 // Catalogue stats: one /coins/:id read, hides on failure.
 assert.match(coinPage, /useCoinCatalogue\(coinId\)/);
 assert.match(coinPage, /<CoinStats coinId=\{coin\.coinId\} \/>/);
-// Mobile sticky action bar opens the sheet per side; desktop inline ticket.
+// Issue #31: Buy/Sell sit inline under the chart below 1024px and open the
+// sheet per side; the fixed dock is requested only once they scroll away and
+// lives inside the bottom tab bar (one fixed bar, never a second floating one).
+assert.match(coinPage, /ref=\{inlineTradeRef\} className="lg:hidden flex gap-2"/);
+assert.match(coinPage, /getBoundingClientRect\(\)\.bottom < HEADER_PX/);
+assert.match(coinPage, /setTradeDock\(null\)/, 'dock is released on unmount');
+assert.doesNotMatch(coinPage, /fixed bottom-/, 'no second fixed bar on the coin page');
+assert.ok(
+  coinPage.indexOf('<CandlestickChart') < coinPage.indexOf('ref={inlineTradeRef}') &&
+    coinPage.indexOf('ref={inlineTradeRef}') < coinPage.indexOf('<CoinStats coinId'),
+  'inline Buy/Sell sit directly under the chart'
+);
+assert.match(bottomTabBar, /tabbar-tab-compact/);
+assert.match(bottomTabBar, /onTrade\(dockCoinId, 'BUY'\)/);
+assert.match(bottomTabBar, /onTrade\(dockCoinId, 'SELL'\)/);
+assert.match(shellServices, /setTradeDock/);
+// Issue #31: tablet header — avatar account button below 1024px, wordmark
+// steps aside for the nav between 768 and 1023px.
+assert.match(topBar, /hidden lg:inline text-sm font-semibold/);
+assert.match(topBar, /md:hidden lg:inline/);
+// Issue #31: board badges wrap under the name; owned phone rows keep a sparkline.
+assert.match(marketPage, /flex flex-wrap items-center gap-x-1\.5 gap-y-1/);
+assert.match(marketPage, /flex-1 min-w-\[3\.5rem\]/);
+// Issue #31: tick labels never sit under the live-price tag.
+assert.match(chart, /PRICE_TAG_CLEARANCE/);
 assert.match(coinPage, /openTrade\(coin\.coinId, 'BUY'\)/);
 assert.match(coinPage, /openTrade\(coin\.coinId, 'SELL'\)/);
 assert.match(coinPage, /hidden lg:block/);

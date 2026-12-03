@@ -10,8 +10,9 @@ import { formatRemaining, remainingMs } from '../../utils/persistentCountdown.ts
 import { usePersistentCountdownTick } from '../../hooks/usePersistentCountdown.ts';
 
 // World strip: the state of the world at a glance, under the top bar on
-// every player page. On phones it is a single row that scrolls horizontally
-// INSIDE itself — it never causes page overflow.
+// every player page. Issue #31: the chips WRAP (two short lines on phones)
+// instead of scrolling sideways, so nothing is clipped; phones get compact
+// chip text and the full wording stays in each chip's accessible name.
 
 export function WorldStrip() {
   const { signals, runtime, runtimeSyncedAt } = usePersistent();
@@ -34,7 +35,7 @@ export function WorldStrip() {
   return (
     <div className="border-b border-rule bg-surface/60 backdrop-blur-sm" aria-label="World status">
       <div className="game-shell">
-        <div className="world-strip-scroll py-2">
+        <div className="world-strip py-2">
           {director ? (
             <DirectorModeChip mode={director.mode} timeLeft={windowLeft ?? undefined} />
           ) : (
@@ -46,14 +47,14 @@ export function WorldStrip() {
             <Badge tone="neutral" aria-label={`Market climate ${regimeLabel(regime)}${intensity !== null ? `, intensity ${Math.round(intensity * 100)} percent` : ''}`}>
               <Zap className="w-3.5 h-3.5 text-director" aria-hidden="true" />
               {regimeLabel(regime)}
-              {intensity !== null && <span className="font-mono tnum text-ink-mute">{Math.round(intensity * 100)}%</span>}
+              {intensity !== null && <span className="hidden sm:inline font-mono tnum text-ink-mute">{Math.round(intensity * 100)}%</span>}
             </Badge>
           )}
           {golden && (
             <Link to={`/coin/${golden.coinId}`} aria-label={`Golden coin ${golden.name}`}>
               <Badge tone="golden">
                 <Crown className="w-3.5 h-3.5" aria-hidden="true" />
-                Golden · {golden.symbol}
+                <span className="hidden sm:inline">Golden ·</span> {golden.symbol}
               </Badge>
             </Link>
           )}
@@ -61,19 +62,19 @@ export function WorldStrip() {
             <Link to={`/coin/${demon.coinId}`} aria-label={`Demon coin ${demon.name}`}>
               <Badge tone="demon">
                 <Flame className="w-3.5 h-3.5" aria-hidden="true" />
-                Demon · {demon.symbol}
+                <span className="hidden sm:inline">Demon ·</span> {demon.symbol}
               </Badge>
             </Link>
           )}
           {eventCount > 0 && (
             <Badge tone="neutral" aria-label={`${eventCount} live coin events`}>
-              {eventCount} live event{eventCount === 1 ? '' : 's'}
+              {eventCount} <span className="hidden sm:inline">live</span> event{eventCount === 1 ? '' : 's'}
             </Badge>
           )}
           <FreshnessPill />
           <Link
             to="/world"
-            className="chip hover:border-brand hover:text-brand transition-colors"
+            className="chip hidden sm:inline-flex hover:border-brand hover:text-brand transition-colors"
             aria-label="Open the World page"
           >
             World ›

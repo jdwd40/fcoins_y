@@ -362,6 +362,15 @@
   .world-strip-scroll::-webkit-scrollbar { display: none; }
   .world-strip-scroll > * { flex: none; }
 
+  /* World status strip (issue #31): wraps instead of scrolling, so no chip
+     is ever clipped at the edge of a phone or tablet. */
+  .world-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+  }
+
   /* Bottom tab bar (phones). */
   .tabbar {
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -378,6 +387,8 @@
     color: var(--text-3);
   }
   .tabbar-tab[aria-current='page'] { color: var(--brand); }
+  /* Docked mode (issue #31): icon-only tabs share the one bar with Buy/Sell. */
+  .tabbar-tab-compact { flex: none; width: 44px; min-height: 44px; border-radius: 10px; }
 
   /* Comfortable tap targets. */
   .tap-target { min-height: 44px; }

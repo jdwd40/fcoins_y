@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Crown, Flame, Gem, Moon, Skull, TrendingUp, Zap, Dices, AlertTriangle } from 'lucide-react';
 import { usePersistent } from '../context/PersistentContext.tsx';
@@ -54,7 +55,39 @@ export function CoinPage() {
   const params = useParams<{ coinId: string }>();
   const coinId = Number(params.coinId);
   const { signals, account, runtime, runtimeSyncedAt } = usePersistent();
-  const { openTrade } = useShellServices();
+  const { openTrade, setTradeDock } = useShellServices();
+
+  // Issue #31: Buy/Sell sit inline directly under the chart (below 1024px).
+  // The fixed dock is only requested once those buttons have scrolled away
+  // ABOVE the viewport, so it can never cover the chart.
+  const inlineTradeRef = useRef<HTMLDivElement | null>(null);
+  const coinAlive = !!signals?.coins.find((c) => c.coinId === coinId && !c.dead);
+  useEffect(() => {
+    const el = inlineTradeRef.current;
+    if (!coinAlive || !el) return;
+    // A scroll check (not an IntersectionObserver): a fast flick can jump the
+    // buttons from below the viewport to above it without ever intersecting.
+    const HEADER_PX = 64;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const hiddenByCss = el.offsetParent === null; // >=1024px: inline ticket instead
+      const scrolledPast = el.getBoundingClientRect().bottom < HEADER_PX;
+      setTradeDock(!hiddenByCss && scrolledPast ? coinId : null);
+    };
+    const schedule = () => {
+      if (frame === 0) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      setTradeDock(null);
+    };
+  }, [coinAlive, coinId, setTradeDock]);
 
   const coin = Number.isInteger(coinId) && signals
     ? signals.coins.find((c) => c.coinId === coinId) ?? null
@@ -107,7 +140,7 @@ export function CoinPage() {
   const pnlWord = holding && holding.unrealizedPnl >= 0 ? 'profit' : 'loss';
 
   return (
-    <div className={`game-shell py-4 sm:py-6 ${coin.dead ? '' : 'pb-24 lg:pb-6'}`}>
+    <div className={`game-shell py-4 sm:py-6 ${coin.dead ? '' : 'md:pb-24 lg:pb-6'}`}>
       <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink-mute hover:text-brand transition-colors min-h-[44px] mb-3">
         <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Market
       </Link>
@@ -177,6 +210,18 @@ export function CoinPage() {
               showCurrentPrice={false}
             />
           </Card>
+
+          {/* Inline Buy/Sell directly under the chart (phones and tablets). */}
+          {!coin.dead && (
+            <div ref={inlineTradeRef} className="lg:hidden flex gap-2">
+              <Button variant="buy" className="flex-1" onClick={() => openTrade(coin.coinId, 'BUY')}>
+                <TrendingUp className="w-4 h-4" aria-hidden="true" /> Buy
+              </Button>
+              <Button variant="sell" className="flex-1" onClick={() => openTrade(coin.coinId, 'SELL')}>
+                Sell
+              </Button>
+            </div>
+          )}
 
           {/* Stats */}
           <CoinStats coinId={coin.coinId} />
@@ -254,19 +299,6 @@ export function CoinPage() {
         </div>
       </div>
 
-      {/* Mobile sticky action bar (above the tab bar). */}
-      {!coin.dead && (
-        <div className="lg:hidden fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] inset-x-0 z-30 px-4">
-          <div className="flex gap-2 max-w-md mx-auto rounded-xl border border-rule bg-surface-3/95 backdrop-blur-md p-2 shadow-overlay">
-            <Button variant="buy" className="flex-1" onClick={() => openTrade(coin.coinId, 'BUY')}>
-              <TrendingUp className="w-4 h-4" aria-hidden="true" /> Buy
-            </Button>
-            <Button variant="sell" className="flex-1" onClick={() => openTrade(coin.coinId, 'SELL')}>
-              Sell
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

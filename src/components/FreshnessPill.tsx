@@ -27,7 +27,7 @@ export function FreshnessPill() {
   return (
     <span className="chip" role="status" aria-label={`Live market data, updated ${secondsAgo} seconds ago`}>
       <span className="live-dot" aria-hidden="true" />
-      Live · {secondsAgo}s ago
+      Live<span className="hidden sm:inline"> · {secondsAgo}s ago</span>
     </span>
   );
 }

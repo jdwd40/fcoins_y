@@ -141,7 +141,7 @@ export function MarketPage() {
             <Card className="overflow-hidden">
               {/* Desktop rows */}
               <div className="hidden md:block">
-                <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_auto] gap-x-4 items-center px-4 py-2 border-b border-rule label" aria-hidden="true">
+                <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto] gap-x-3 xl:gap-x-4 items-center px-4 py-2 border-b border-rule label" aria-hidden="true">
                   <span>Coin</span><span>Price</span><span>1m</span><span>Spark</span><span>Your position</span><span className="sr-only">Trade</span>
                 </div>
                 <ul className="divide-rule">
@@ -281,13 +281,13 @@ function AccountSummaryCard() {
     <Card className="p-5 sm:p-6" aria-label="Your account">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
-          <div className="label mb-1">
+          <div className="label mb-1 flex items-center whitespace-nowrap">
             Net worth
             <InfoTip label="Net worth" text="Cash plus the live value of your holdings, minus any debt. This is your leaderboard score." />
           </div>
-          <div className="numeral text-4xl sm:text-5xl text-ink">{formatCurrency(account.netWealth)}</div>
+          <div className="numeral text-3xl min-[400px]:text-4xl sm:text-5xl text-ink break-all">{formatCurrency(account.netWealth)}</div>
         </div>
-        <div className="flex gap-6 sm:gap-8">
+        <div className="flex flex-wrap gap-x-6 sm:gap-x-8 gap-y-2">
           <div>
             <div className="label mb-1">Cash</div>
             <div className="font-mono text-lg font-semibold text-ink tnum">{formatCurrency(account.cash)}</div>
@@ -299,7 +299,7 @@ function AccountSummaryCard() {
           {myEntry && leaderboard && (
             <Link to="/leaderboard" className="group">
               <div className="label mb-1 group-hover:text-brand transition-colors">Rank</div>
-              <div className="font-mono text-lg font-semibold text-brand tnum">
+              <div className="font-mono text-lg font-semibold text-brand tnum whitespace-nowrap">
                 #{myEntry.rank} <span className="text-ink-mute font-normal">of {leaderboard.entries.length}</span>
               </div>
             </Link>
@@ -365,14 +365,15 @@ function BoardRow({
   const { openTrade } = useShellServices();
   const owned = !!holding && holding.quantity > 0;
   return (
-    <li className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_auto] gap-x-4 items-center px-4 py-3 hover:bg-surface-2 transition-colors">
+    <li className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto] gap-x-3 xl:gap-x-4 items-center px-4 py-3 hover:bg-surface-2 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
         <CoinAvatar symbol={coin.symbol} coinId={coin.coinId} size="sm" />
         <div className="min-w-0">
           <Link to={`/coin/${coin.coinId}`} className="font-semibold text-ink hover:text-brand transition-colors truncate block">
             {coin.name}
           </Link>
-          <div className="flex items-center gap-1.5 mt-0.5">
+          {/* Badges wrap UNDER the name instead of running into the price. */}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5">
             <span className="text-xs text-ink-mute font-mono">{coin.symbol}</span>
             <RoleBadges coin={coin} />
             {hasEvents && <Badge tone="brand">Event</Badge>}
@@ -382,11 +383,17 @@ function BoardRow({
       <div className="text-ink font-semibold"><Price value={coin.currentPrice} flash /></div>
       <div><Delta pct={coin.recentChangePct} /></div>
       <div className="w-full max-w-[140px]"><CoinSparkline coin={coin} cycleStartTime={null} /></div>
-      <div className="font-mono text-xs tnum">
+      <div className="font-mono text-xs tnum min-w-0">
         {owned && holding ? (
-          <span className={holding.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}>
-            {formatCurrency(holding.currentValue)}
-            <span className="block text-ink-mute">{formatSignedGbp(holding.unrealizedPnl)} ({formatSignedPct(holding.unrealizedPnlPct)})</span>
+          // Value + coloured % (two lines at most); the £ P&L is in the title.
+          <span
+            className="flex flex-wrap items-baseline gap-x-1.5"
+            title={`Unrealised P&L ${formatSignedGbp(holding.unrealizedPnl)} (${formatSignedPct(holding.unrealizedPnlPct)})`}
+          >
+            <span className="text-ink truncate max-w-full">{formatCurrency(holding.currentValue)}</span>
+            <span className={`whitespace-nowrap font-semibold ${holding.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}`}>
+              {formatSignedPct(holding.unrealizedPnlPct)}
+            </span>
           </span>
         ) : (
           <span className="text-ink-mute">—</span>
@@ -430,28 +437,33 @@ function BoardCard({
             <Delta pct={coin.recentChangePct} className="text-xs" />
           </div>
         </div>
-        {/* Line 2: symbol · role/event badges · sparkline · position · Trade. */}
+        {/* Line 2: symbol · role/event badges · sparkline · Trade. The sparkline
+            always keeps a minimum width (issue #31: owned rows used to lose it
+            to the position text, which now has its own line below). */}
         <div className="flex items-center gap-2 mt-1">
           <span className="shrink-0 text-xs text-ink-mute font-mono">
             {coin.symbol}
-            <span className="hidden min-[380px]:inline"> · {coin.archetype}</span>
+            <span className="hidden min-[430px]:inline"> · {coin.archetype}</span>
           </span>
           <RoleBadges coin={coin} />
           {hasEvents && <Badge tone="brand">Event</Badge>}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-[3.5rem]">
             <CoinSparkline coin={coin} cycleStartTime={null} compact />
           </div>
-          {owned && holding && (
-            <span className={`font-mono text-xs tnum shrink-0 ${holding.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}`}>
-              {formatCurrency(holding.currentValue)} · {formatSignedPct(holding.unrealizedPnlPct)}
-            </span>
-          )}
           <span className="pointer-events-auto shrink-0">
             <Button variant="subtle" className="min-h-[44px]" onClick={() => openTrade(coin.coinId, owned ? 'SELL' : 'BUY')}>
               Trade
             </Button>
           </span>
         </div>
+        {owned && holding && (
+          <p className="font-mono text-xs tnum text-ink-mute truncate">
+            You hold <span className="text-ink-dim">{formatCurrency(holding.currentValue)}</span>{' '}
+            <span className={`font-semibold ${holding.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}`}>
+              {formatSignedPct(holding.unrealizedPnlPct)}
+            </span>
+          </p>
+        )}
       </div>
     </li>
   );
