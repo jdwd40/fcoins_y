@@ -479,7 +479,7 @@ assert.match(tailwind, /JetBrains Mono/);
 assert.match(styles, /font-family: 'Inter'/);
 assert.match(styles, /font-variant-numeric: tabular-nums/);
 // Min text 12px: the shared label is exactly 0.75rem.
-assert.match(styles, /\.label,\s*\n\s*\.label-ink \{[\s\S]*?font-size: 0\.75rem/);
+assert.match(styles, /\.label,\s*\n\s*\.label-ink \{[\s\S]*?font-size: calc\(0\.75rem \* var\(--text-scale\)\)/);
 // Focus ring on every interactive element.
 assert.match(styles, /:focus-visible \{[\s\S]*?outline: 2px solid var\(--brand\)/);
 // Tap targets.
@@ -863,6 +863,35 @@ assert.match(marketPage, /flex flex-wrap items-center gap-x-1\.5 gap-y-1/);
 assert.match(marketPage, /flex-1 min-w-\[3\.5rem\]/);
 // Issue #31: tick labels never sit under the live-price tag.
 assert.match(chart, /PRICE_TAG_CLEARANCE/);
+// Issue #40: one text-size setting (Small 16 / Standard 18 default / Large 21)
+// scales every typography token, both charts included; it is applied before
+// first paint, saved on the device, and reachable by guests and players.
+const textSizeUtil = read('src/utils/textSize.ts');
+const textSizeHook = read('src/hooks/useTextSize.ts');
+const appearance = read('src/components/shell/AppearanceDialog.tsx');
+const tailwindConfig = read('tailwind.config.js');
+const indexHtml = read('index.html');
+assert.match(textSizeUtil, /small: 16,\s*standard: 18,\s*large: 21/);
+assert.match(textSizeUtil, /DEFAULT_TEXT_SIZE: TextSize = 'standard'/);
+assert.match(styles, /--text-scale: 1\.125;/);
+assert.match(styles, /\[data-text-size='large'\] \{\s*--text-scale: 1\.3125;/);
+assert.match(tailwindConfig, /base: \['calc\(1rem \* var\(--text-scale\)\)'/);
+assert.match(tailwindConfig, /xs: \['calc\(0\.75rem \* var\(--text-scale\)\)'/);
+assert.match(indexHtml, /localStorage\.getItem\('textSize'\)/);
+assert.match(indexHtml, /setAttribute\('data-text-size', size\)/);
+assert.match(textSizeHook, /localStorage\.setItem\(TEXT_SIZE_STORAGE_KEY, size\)/);
+assert.match(appearance, /role="radiogroup" aria-label="Text size"/);
+assert.match(appearance, /min-h-\[48px\]/);
+assert.match(topBar, /aria-label="Appearance: text size and theme"/);
+assert.match(topBar, /Text size &amp; appearance/);
+assert.match(appShell, /<AppearanceDialog/);
+assert.match(chart, /scaledPx\(CANDLE_AXIS_BASE_PX, textSize\)/);
+assert.match(styles, /font-size: calc\(11px \* var\(--text-scale\)\);/);
+assert.match(read('src/components/MarketValueChart.tsx'), /size: axisFontPx/);
+assert.doesNotMatch(styles, /font-size: 10px/);
+for (const page of ['MarketPage', 'PortfolioPage', 'LeaderboardPage']) {
+  assert.doesNotMatch(read(`src/pages/${page}.tsx`), /min-h-\[36px\]/, `${page}: 44px targets`);
+}
 assert.match(coinPage, /openTrade\(coin\.coinId, 'BUY'\)/);
 assert.match(coinPage, /openTrade\(coin\.coinId, 'SELL'\)/);
 assert.match(coinPage, /hidden lg:block/);

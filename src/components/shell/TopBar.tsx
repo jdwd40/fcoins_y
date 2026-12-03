@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { ChevronDown, Coins, HelpCircle, LogOut, Moon, Sun, User as UserIcon } from 'lucide-react';
+import { ChevronDown, Coins, HelpCircle, LogOut, Moon, Sun, Type, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePersistent } from '../../context/PersistentContext.tsx';
 import { formatCurrency } from '../../services/transactionService.ts';
@@ -24,7 +24,7 @@ interface TopBarProps {
 export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
   const { user } = useAuth();
   const { account } = usePersistent();
-  const { openAuth } = useShellServices();
+  const { openAuth, openAppearance } = useShellServices();
 
   return (
     <header className="sticky top-0 z-40 bg-surface/85 backdrop-blur-md border-b border-rule">
@@ -73,6 +73,16 @@ export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
             </>
           ) : (
             <>
+              {/* Issue #40: guests have no account menu, so Appearance (text
+                  size + theme) gets its own button here. */}
+              <button
+                type="button"
+                onClick={openAppearance}
+                aria-label="Appearance: text size and theme"
+                className="grid place-items-center min-h-[44px] min-w-[44px] rounded-lg border border-rule bg-surface-2 text-ink hover:border-rule-strong transition-colors"
+              >
+                <Type className="w-4 h-4" aria-hidden="true" />
+              </button>
               <Button variant="ghost" onClick={() => openAuth('signin')}>Sign in</Button>
               <Button variant="primary" onClick={() => openAuth('register')} className="hidden sm:inline-flex">Create account</Button>
             </>
@@ -86,7 +96,7 @@ export function TopBar({ isDark, onThemeToggle }: TopBarProps) {
 function AccountMenu({ isDark, onThemeToggle }: TopBarProps) {
   const { user, logout } = useAuth();
   const { account } = usePersistent();
-  const { openHowToPlay } = useShellServices();
+  const { openHowToPlay, openAppearance } = useShellServices();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -147,7 +157,7 @@ function AccountMenu({ isDark, onThemeToggle }: TopBarProps) {
           ref={menuRef}
           role="menu"
           aria-label="Account"
-          className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-rule bg-surface-3 shadow-overlay p-1.5 z-50"
+          className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-rule bg-surface-3 shadow-overlay p-1.5 z-50"
         >
           <div className="px-3 py-2 mb-1 border-b border-rule text-xs text-ink-mute">
             Signed in as <span className="font-semibold text-ink">{user?.username || 'player'}</span>
@@ -170,6 +180,14 @@ function AccountMenu({ isDark, onThemeToggle }: TopBarProps) {
             onClick={() => { setOpen(false); openHowToPlay(); }}
           >
             <HelpCircle className="w-4 h-4 text-ink-mute" aria-hidden="true" /> How to play
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-ink hover:bg-surface-2 transition-colors text-left"
+            onClick={() => { setOpen(false); openAppearance(); }}
+          >
+            <Type className="w-4 h-4 text-ink-mute" aria-hidden="true" /> Text size &amp; appearance
           </button>
           <button
             type="button"

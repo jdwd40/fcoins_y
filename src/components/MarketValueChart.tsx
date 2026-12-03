@@ -16,6 +16,8 @@ import { Line } from 'react-chartjs-2';
 import 'chartjs-adapter-date-fns';
 import { formatCurrency } from '../services/transactionService.ts';
 import { readChartTheme, withAlpha } from '../utils/chartTheme.ts';
+import { useTextSize } from '../hooks/useTextSize.ts';
+import { scaledPx } from '../utils/textSize.ts';
 import {
   MARKET_CHART_RANGES,
   DEFAULT_MARKET_CHART_RANGE,
@@ -156,6 +158,9 @@ export function MarketValueChart({ className = '', refreshTrigger }: MarketValue
   }, [timeRange, refreshTrigger]);
 
   const theme = readChartTheme();
+  // Issue #40: canvas text follows the text-size setting (11px base axis).
+  const { textSize } = useTextSize();
+  const axisFontPx = scaledPx(11, textSize);
   const lineColor = theme.brand;
   const fillColor = withAlpha(theme.brand, 0.12);
   const axisColor = theme.textMuted;
@@ -202,8 +207,8 @@ export function MarketValueChart({ className = '', refreshTrigger }: MarketValue
         padding: 14,
         cornerRadius: 10,
         displayColors: false,
-        titleFont: { family: 'JetBrains Mono', size: 10, weight: 'normal' as const },
-        bodyFont: { family: 'Inter', size: 16, weight: '600' as const },
+        titleFont: { family: 'JetBrains Mono', size: axisFontPx, weight: 'normal' as const },
+        bodyFont: { family: 'Inter', size: scaledPx(16, textSize), weight: '600' as const },
         callbacks: {
           label: (context: { parsed: { y: number } }) => formatCurrency(context.parsed.y),
           title: (tooltipItems: Array<{ raw: { x: Date } }>) => {
@@ -225,7 +230,7 @@ export function MarketValueChart({ className = '', refreshTrigger }: MarketValue
         ticks: {
           maxRotation: 0,
           color: axisColor,
-          font: { family: 'JetBrains Mono', size: 10 },
+          font: { family: 'JetBrains Mono', size: axisFontPx },
         },
       },
       y: {
@@ -233,7 +238,7 @@ export function MarketValueChart({ className = '', refreshTrigger }: MarketValue
         border: { display: false },
         ticks: {
           color: axisColor,
-          font: { family: 'JetBrains Mono', size: 10 },
+          font: { family: 'JetBrains Mono', size: axisFontPx },
           // Issue #33: grouped whole pounds, e.g. £128,000 (was £128000).
           callback: (value: number | string) =>
             Number(value).toLocaleString('en-GB', {

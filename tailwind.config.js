@@ -4,6 +4,22 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Issue #40: every text size is multiplied by the player's text-size
+      // setting. xs–lg (body, labels, controls) follow --text-scale in full;
+      // xl and up (titles, hero prices, balances) follow the damped
+      // --text-scale-display so long GBP figures still fit a phone at Large.
+      // rem-based, so the browser's own text zoom stacks on top.
+      fontSize: {
+        xs: ['calc(0.75rem * var(--text-scale))', { lineHeight: 'calc(1rem * var(--text-scale))' }],
+        sm: ['calc(0.875rem * var(--text-scale))', { lineHeight: 'calc(1.25rem * var(--text-scale))' }],
+        base: ['calc(1rem * var(--text-scale))', { lineHeight: 'calc(1.5rem * var(--text-scale))' }],
+        lg: ['calc(1.125rem * var(--text-scale))', { lineHeight: 'calc(1.75rem * var(--text-scale))' }],
+        xl: ['calc(1.25rem * var(--text-scale-display))', { lineHeight: 'calc(1.75rem * var(--text-scale-display))' }],
+        '2xl': ['calc(1.5rem * var(--text-scale-display))', { lineHeight: 'calc(2rem * var(--text-scale-display))' }],
+        '3xl': ['calc(1.875rem * var(--text-scale-display))', { lineHeight: 'calc(2.25rem * var(--text-scale-display))' }],
+        '4xl': ['calc(2.25rem * var(--text-scale-display))', { lineHeight: 'calc(2.5rem * var(--text-scale-display))' }],
+        '5xl': ['calc(3rem * var(--text-scale-display))', { lineHeight: '1.1' }],
+      },
       fontFamily: {
         display: ['"Space Grotesk"', 'Inter', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],

@@ -22,6 +22,14 @@
         } catch (e) {
           document.documentElement.classList.add('dark');
         }
+        // Text size (issue #40): small | standard | large, saved on this
+        // device. Applied before first paint so text never resizes on load.
+        var size = 'standard';
+        try {
+          var storedSize = localStorage.getItem('textSize');
+          if (storedSize === 'small' || storedSize === 'large') size = storedSize;
+        } catch (e) { /* storage unavailable: Standard */ }
+        document.documentElement.setAttribute('data-text-size', size);
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">

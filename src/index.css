@@ -10,6 +10,23 @@
    report).
    ============================================================ */
 @layer base {
+  /* Text size (issue #40). One multiplier for every typography token:
+     Small 16px, Standard 18px (default), Large 21px body text at the default
+     browser font size. Set on <html data-text-size> before first paint by
+     index.html; values mirror src/utils/textSize.ts (asserted by its test). */
+  :root {
+    --text-scale: 1.125;
+    --text-scale-display: 1.05;
+  }
+  [data-text-size='small'] {
+    --text-scale: 1;
+    --text-scale-display: 1;
+  }
+  [data-text-size='large'] {
+    --text-scale: 1.3125;
+    --text-scale-display: 1.125;
+  }
+
   :root {
     /* Light theme */
     --bg: #f5f6fb;
@@ -79,7 +96,7 @@
     background: var(--bg);
     color: var(--text);
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 0.9375rem;
+    font-size: calc(1rem * var(--text-scale));
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -133,7 +150,7 @@
   .label,
   .label-ink {
     font-family: 'Inter', system-ui, sans-serif;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-3);
@@ -173,7 +190,7 @@
     border-radius: 10px;
     padding: 0.55rem 1rem;
     font-family: 'Inter', system-ui, sans-serif;
-    font-size: 0.875rem;
+    font-size: calc(0.875rem * var(--text-scale));
     font-weight: 600;
     letter-spacing: 0.01em;
     transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease;
@@ -225,7 +242,7 @@
     color: var(--text);
     padding: 0.7rem 0.9rem;
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 0.9375rem;
+    font-size: calc(1rem * var(--text-scale));
     transition: border-color 160ms ease, box-shadow 160ms ease;
   }
   .input-ink:focus {
@@ -245,7 +262,7 @@
     color: var(--text-2);
     padding: 0.3rem 0.7rem;
     font-family: 'Inter', system-ui, sans-serif;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     font-weight: 600;
     white-space: nowrap;
   }
@@ -276,7 +293,34 @@
     .game-shell { padding-inline: 2rem; }
   }
 
+  /* Issue #40: stat tiles sit side by side only while each has room for its
+     figure at the current text size; otherwise they stack. */
+  .stat-grid {
+    display: grid;
+    gap: 0.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(7.25rem * var(--text-scale))), 1fr));
+  }
+  /* Issue #40: a 44px hit area for compact chips and in-row text links,
+     without changing their visual size or the row height. */
+  a.chip,
+  button.chip,
+  .tap {
+    position: relative;
+  }
+  a.chip::after,
+  button.chip::after,
+  .tap::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
   .stat-cell {
+    overflow-wrap: anywhere;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--surface-2);
@@ -382,7 +426,7 @@
     justify-content: center;
     gap: 2px;
     min-height: 56px;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem * var(--text-scale));
     font-weight: 600;
     color: var(--text-3);
   }
@@ -430,7 +474,7 @@
   /* The amount field: large, one-handed. */
   .trade-amount-input {
     min-height: 3.5rem;
-    font-size: 1.5rem;
+    font-size: calc(1.5rem * var(--text-scale-display));
     font-weight: 600;
     padding-right: 4rem;
   }
@@ -514,7 +558,7 @@
   gap: 0.15rem 0.5rem;
   margin-top: 0.2rem;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.75rem;
+  font-size: calc(0.75rem * var(--text-scale));
   color: var(--text-3);
 }
 .sparkline-change { font-weight: 700; }
@@ -526,7 +570,7 @@
   align-items: center;
   min-height: 44px;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 0.75rem;
+  font-size: calc(0.75rem * var(--text-scale));
   color: var(--text-3);
 }
 .coin-sparkline-compact .sparkline-state { min-height: 28px; }
@@ -543,7 +587,9 @@
 .candle-axis-text {
   fill: var(--text-3);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 10px;
+  /* 11px base × the text-size setting (issue #40); CandlestickChart sizes
+     the axis gutter from the same figure (CANDLE_AXIS_BASE_PX). */
+  font-size: calc(11px * var(--text-scale));
   font-variant-numeric: tabular-nums;
 }
 .candle-wick { stroke-width: 1; shape-rendering: crispEdges; }
@@ -571,7 +617,7 @@
 .candle-current text {
   fill: var(--on-brand);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 10px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

@@ -99,7 +99,7 @@ export function LeaderboardPage() {
                 type="button"
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
-                className={`chip min-h-[36px] ${filter === id ? 'border-brand text-brand bg-accent-soft' : ''}`}
+                className={`chip min-h-[44px] ${filter === id ? 'border-brand text-brand bg-accent-soft' : ''}`}
               >
                 {label}
               </button>

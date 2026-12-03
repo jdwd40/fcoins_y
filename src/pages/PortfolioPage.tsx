@@ -119,14 +119,14 @@ export function PortfolioPage() {
       {/* Header */}
       <Card className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-3">
-            <span className="w-11 h-11 rounded-full bg-accent-soft border border-brand/40 grid place-items-center font-display font-bold text-brand text-lg" aria-hidden="true">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-11 h-11 shrink-0 rounded-full bg-accent-soft border border-brand/40 grid place-items-center font-display font-bold text-brand text-lg" aria-hidden="true">
               {(user.username || 'P').slice(0, 1).toUpperCase()}
             </span>
-            <div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-ink">{user.username || 'Your portfolio'}</h1>
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-ink break-words [overflow-wrap:anywhere]">{user.username || 'Your portfolio'}</h1>
               {myEntry && leaderboard && (
-                <Link to="/leaderboard" className="text-sm text-brand hover:underline font-mono tnum">
+                <Link to="/leaderboard" className="tap text-sm text-brand hover:underline font-mono tnum">
                   Rank #{myEntry.rank} of {leaderboard.entries.length}
                 </Link>
               )}
@@ -134,7 +134,7 @@ export function PortfolioPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="stat-grid">
           <Stat
             label={<>Net worth <InfoTip label="Net worth" text="Cash plus live holdings value, minus debt. This is your leaderboard score." /></>}
             value={formatCurrency(account.netWealth)}
@@ -184,7 +184,7 @@ export function PortfolioPage() {
             <select
               value={holdingsSort}
               onChange={(e) => setHoldingsSort(e.target.value as HoldingsSort)}
-              className="bg-surface-2 border border-rule rounded-lg text-sm text-ink px-2 py-1.5 min-h-[36px]"
+              className="bg-surface-2 border border-rule rounded-lg text-sm text-ink px-2 py-1.5 min-h-[44px]"
             >
               <option value="value">Value</option>
               <option value="pnl">P&amp;L</option>
@@ -214,7 +214,7 @@ export function PortfolioPage() {
                     <li key={holding.coinId} className="flex items-center gap-3 px-3 py-2.5 bg-surface">
                       <CoinAvatar symbol={holding.symbol} coinId={holding.coinId} size="sm" dead />
                       <div className="min-w-0 flex-1">
-                        <Link to={`/coin/${holding.coinId}`} className="font-semibold text-ink-dim hover:text-brand truncate block">
+                        <Link to={`/coin/${holding.coinId}`} className="tap font-semibold text-ink-dim hover:text-brand truncate block">
                           {holding.symbol}
                         </Link>
                         <span className="text-xs text-ink-mute font-mono tnum">
@@ -244,7 +244,7 @@ export function PortfolioPage() {
                   type="button"
                   aria-pressed={txFilter === f}
                   onClick={() => setTxFilter(f)}
-                  className={`chip min-h-[36px] ${txFilter === f ? 'border-brand text-brand bg-accent-soft' : ''}`}
+                  className={`chip min-h-[44px] ${txFilter === f ? 'border-brand text-brand bg-accent-soft' : ''}`}
                 >
                   {f === 'all' ? 'All' : f === 'BUY' ? 'Buys' : 'Sells'}
                 </button>
@@ -281,7 +281,7 @@ export function PortfolioPage() {
                   {group.items.map((tx) => (
                     <li
                       key={tx.persistentTransactionId}
-                      className={`flex items-center gap-3 px-3 py-2.5 bg-surface ${
+                      className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 bg-surface ${
                         tx.persistentTransactionId === highlightTransactionId ? 'leaderboard-me' : ''
                       }`}
                       aria-current={tx.persistentTransactionId === highlightTransactionId ? 'true' : undefined}
@@ -289,15 +289,15 @@ export function PortfolioPage() {
                       <Badge tone={tx.type === 'BUY' ? 'up' : 'down'}>
                         {tx.type === 'BUY' ? '▲ Buy' : '▼ Sell'}
                       </Badge>
-                      <div className="min-w-0 flex-1">
-                        <Link to={`/coin/${tx.coinId}`} className="font-mono font-bold text-ink hover:text-brand">
+                      <div className="min-w-[6rem] flex-1">
+                        <Link to={`/coin/${tx.coinId}`} className="tap font-mono font-bold text-ink hover:text-brand">
                           {tx.symbol}
                         </Link>
                         <span className="block text-xs text-ink-mute font-mono tnum">
                           <QuantityText value={tx.quantity} /> @ {formatPrice(tx.price)}
                         </span>
                       </div>
-                      <div className="text-right shrink-0">
+                      <div className="text-right ml-auto max-w-full [overflow-wrap:anywhere]">
                         <span className={`font-mono text-sm font-semibold tnum ${tx.type === 'BUY' ? 'text-down' : 'text-up'}`}>
                           {tx.type === 'BUY' ? '−' : '+'}{formatCurrency(tx.totalAmount)}
                         </span>
@@ -332,15 +332,15 @@ function HoldingRow({ holding, onSell }: { holding: PersistentHolding; onSell: (
   return (
     <li className="flex flex-wrap items-center gap-3 px-3 py-3 bg-surface" aria-label={`${holding.symbol} position — ${pnlWord}`}>
       <CoinAvatar symbol={holding.symbol} coinId={holding.coinId} size="sm" />
-      <div className="min-w-0 flex-1">
-        <Link to={`/coin/${holding.coinId}`} className="font-semibold text-ink hover:text-brand truncate block">
+      <div className="min-w-[8rem] flex-1">
+        <Link to={`/coin/${holding.coinId}`} className="tap font-semibold text-ink hover:text-brand truncate block">
           {signal?.name ?? holding.symbol}
         </Link>
         <span className="text-xs text-ink-mute font-mono tnum">
           <QuantityText value={holding.quantity} symbol={holding.symbol} /> · avg {holding.averageEntryPrice === null ? '—' : formatPrice(holding.averageEntryPrice)} · now {formatPrice(signal?.currentPrice ?? holding.currentPrice)}
         </span>
       </div>
-      <div className="text-right">
+      <div className="text-right ml-auto max-w-full [overflow-wrap:anywhere]">
         <div className="font-mono text-sm font-bold text-ink tnum">{formatCurrency(holding.currentValue)}</div>
         <div className={`font-mono text-xs tnum ${holding.unrealizedPnl >= 0 ? 'text-up' : 'text-down'}`}>
           {formatSignedGbp(holding.unrealizedPnl)} ({formatSignedPct(holding.unrealizedPnlPct)}) {pnlWord}
