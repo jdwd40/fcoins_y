@@ -4,6 +4,8 @@ import type { PriceHistoryResponse } from '../types';
 import { computePeriodSummary } from '../utils/priceSummary.ts';
 import { clipPointsSince, entryMarkerVisible } from '../utils/sparkline.ts';
 import { formatPrice } from '../utils/formatPrice.ts';
+import { useTextSize } from '../hooks/useTextSize.ts';
+import { scaledPx } from '../utils/textSize.ts';
 import {
   COIN_CHART_RANGES,
   DEFAULT_COIN_CHART_RANGE,
@@ -70,10 +72,13 @@ const API_BASE = API_BASE_URL;
 
 // Plot margins (px): room for time labels below and the price axis right.
 const MARGIN_TOP = 10;
-const MARGIN_BOTTOM = 24;
 const AXIS_GAP = 6;
-const CHAR_PX = 6.4; // 10px JetBrains Mono advance, rounded up
-const PRICE_TAG_CLEARANCE = 16; // px either side of the live-price tag kept free of tick labels
+// Axis text: 11px base × the text-size setting (issue #40). JetBrains Mono
+// advances 0.6em per character; the gutter is sized from that.
+const CANDLE_AXIS_BASE_PX = 11;
+const MONO_ADVANCE_EM = 0.62;
+// (PRICE_TAG_CLEARANCE: tick labels within the live-price tag's half-height
+// plus most of a text line are dropped — computed per text size below.)
 
 interface LoadedHistory {
   key: string;
@@ -101,6 +106,8 @@ export function CandlestickChart({
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const { textSize } = useTextSize();
+  const axisFontPx = scaledPx(CANDLE_AXIS_BASE_PX, textSize);
 
   // Render key: candles are only ever drawn under the coin+range they were
   // fetched for, so a range switch can never flash the previous series.
@@ -215,9 +222,11 @@ export function CandlestickChart({
     const roughDomain = visiblePriceDomain(candles, latestValue);
     if (!roughDomain) return null;
     const roughLabels = [...priceTicks(roughDomain), latestValue ?? roughDomain.max].map(formatPrice);
-    const axisWidth = Math.ceil(Math.max(...roughLabels.map((l) => l.length)) * CHAR_PX + AXIS_GAP * 2 + 4);
+    const charPx = axisFontPx * MONO_ADVANCE_EM;
+    const axisWidth = Math.ceil(Math.max(...roughLabels.map((l) => l.length)) * charPx + AXIS_GAP * 2 + 4);
     const plotWidth = Math.max(40, size.width - axisWidth);
-    const plotHeight = Math.max(40, size.height - MARGIN_TOP - MARGIN_BOTTOM);
+    const marginBottom = Math.ceil(axisFontPx + 14);
+    const plotHeight = Math.max(40, size.height - MARGIN_TOP - marginBottom);
 
     // Issue #34: candles are connected (each opens at the previous close), so
     // a sparse feed draws a continuous series instead of floating bodies.
@@ -227,7 +236,9 @@ export function CandlestickChart({
     const layout = layoutCandles(series, domain, { width: plotWidth, height: plotHeight });
     if (!layout) return null;
     const yTicks = priceTicks(domain, plotHeight < 180 ? 4 : 6);
-    const xTicks = timeTicks(layout.startMs, layout.endMs, Math.max(2, Math.min(6, Math.floor(plotWidth / 72))));
+    // Fewer time labels as the text grows, so they never collide.
+    const xTickSpacing = 72 * (axisFontPx / 10);
+    const xTicks = timeTicks(layout.startMs, layout.endMs, Math.max(2, Math.min(6, Math.floor(plotWidth / xTickSpacing))));
     const xLabels = formatTimeTicks(xTicks, RANGE_MS[selectedRange]);
     const entryVisible = entryMarkerVisible(averageEntryPrice, domain.min, domain.max);
     return {
@@ -239,11 +250,13 @@ export function CandlestickChart({
       yTicks,
       xTicks,
       xLabels,
+      marginBottom,
       latestY: latestValue !== null ? yForPrice(latestValue, domain, plotHeight) : null,
       entryY: entryVisible ? yForPrice(averageEntryPrice as number, domain, plotHeight) : null,
     };
-  }, [candles, raw, latestValue, size.width, size.height, selectedRange, averageEntryPrice]);
+  }, [candles, raw, latestValue, size.width, size.height, selectedRange, averageEntryPrice, axisFontPx]);
 
+  const tagHalf = Math.ceil(axisFontPx * 0.9);
   const symbol = current?.symbol || 'COIN';
   const rangeLabel = selectedRange;
   const entryMarked = chart?.entryY !== null && chart?.entryY !== undefined;
@@ -276,7 +289,7 @@ export function CandlestickChart({
       type="button"
       onClick={() => setSelectedRange(clampCoinChartRange(value))}
       aria-pressed={selectedRange === value}
-      className={`flex-1 sm:flex-none min-h-[44px] min-w-0 px-1 sm:px-4 py-2 font-mono text-xs sm:text-sm tracking-[0.5px] uppercase border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
+      className={`flex-1 sm:flex-none min-h-[44px] min-w-[3rem] px-1 sm:px-4 py-2 font-mono text-sm tracking-[0.5px] uppercase border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
         selectedRange === value
           ? 'border-gold text-gold bg-paper-alt'
           : 'border-transparent text-ink-mute hover:text-ink hover:border-rule'
@@ -323,7 +336,7 @@ export function CandlestickChart({
       </div>
 
       {/* Range selector: 44px targets, aria-pressed. */}
-      <div role="group" aria-label="Select chart time range" className="flex gap-1 sm:gap-2">
+      <div role="group" aria-label="Select chart time range" className="flex flex-wrap gap-1 sm:gap-2">
         {primaryRanges.map(rangeButton)}
       </div>
 
@@ -367,7 +380,7 @@ export function CandlestickChart({
                   // Issue #31: the live-price tag owns its slice of the axis —
                   // a tick label that would sit under or against it is dropped
                   // (its grid line stays).
-                  const underTag = chart.latestY !== null && Math.abs(y - chart.latestY) < PRICE_TAG_CLEARANCE;
+                  const underTag = chart.latestY !== null && Math.abs(y - chart.latestY) < tagHalf + axisFontPx * 0.7;
                   return (
                     <g key={`y-${value}`}>
                       <line className="candle-grid" x1={0} x2={chart.plotWidth} y1={y} y2={y} />
@@ -389,7 +402,7 @@ export function CandlestickChart({
                       key={`x-${t}`}
                       className="candle-axis-text"
                       x={x}
-                      y={chart.plotHeight + 16}
+                      y={chart.plotHeight + axisFontPx + 6}
                       textAnchor={anchor}
                     >
                       {chart.xLabels[i]}
@@ -426,14 +439,14 @@ export function CandlestickChart({
                     <line x1={0} x2={chart.plotWidth} y1={chart.latestY} y2={chart.latestY} />
                     <rect
                       x={chart.plotWidth + 1}
-                      y={Math.min(Math.max(chart.latestY - 9, -MARGIN_TOP), chart.plotHeight + MARGIN_BOTTOM - 18)}
+                      y={Math.min(Math.max(chart.latestY - tagHalf, -MARGIN_TOP), chart.plotHeight + chart.marginBottom - tagHalf * 2)}
                       width={size.width - chart.plotWidth - 1}
-                      height={18}
+                      height={tagHalf * 2}
                       rx={3}
                     />
                     <text
                       x={chart.plotWidth + AXIS_GAP}
-                      y={Math.min(Math.max(chart.latestY, 9 - MARGIN_TOP), chart.plotHeight + MARGIN_BOTTOM - 9)}
+                      y={Math.min(Math.max(chart.latestY, tagHalf - MARGIN_TOP), chart.plotHeight + chart.marginBottom - tagHalf)}
                       dominantBaseline="middle"
                     >
                       {formatPrice(latestValue)}

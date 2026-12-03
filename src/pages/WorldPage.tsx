@@ -208,7 +208,7 @@ export function WorldPage() {
                 <li key={event.eventId} className={showAllEvents ? '' : 'h-12 flex flex-col justify-center'}>
                   <div className={`flex items-center gap-2 mb-1 ${showAllEvents ? 'flex-wrap' : ''}`}>
                     {coin && (
-                      <Link to={`/coin/${coinId}`} className="flex items-center gap-2 hover:opacity-80 shrink-0">
+                      <Link to={`/coin/${coinId}`} className="tap flex items-center gap-2 hover:opacity-80 shrink-0">
                         <CoinAvatar symbol={coin.symbol} coinId={coin.coinId} size="sm" />
                         <span className="font-mono font-bold text-brand">{coin.symbol}</span>
                       </Link>
@@ -389,7 +389,7 @@ function RoleCard({
         </div>
       ) : coin ? (
         <div className="space-y-1.5">
-          <Link to={`/coin/${coin.coinId}`} className="flex items-center gap-2 group">
+          <Link to={`/coin/${coin.coinId}`} className="tap flex items-center gap-2 group">
             <CoinAvatar symbol={coin.symbol} coinId={coin.coinId} size="sm" dead={coin.dead} />
             <span className="font-semibold text-ink group-hover:text-brand transition-colors">{coin.name}</span>
             <Badge tone={tone}>{role}</Badge>

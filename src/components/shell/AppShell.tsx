@@ -6,6 +6,7 @@ import { BottomTabBar } from './BottomTabBar.tsx';
 import { AuthDialog } from './AuthDialog.tsx';
 import { TradeSheet } from './TradeSheet.tsx';
 import { HowToPlayDialog } from './HowToPlayDialog.tsx';
+import { AppearanceDialog } from './AppearanceDialog.tsx';
 import { ShellServicesProvider, type AuthTab, type ShellServices, type TradeIntent } from './shellServices.ts';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../hooks/usePageTitle.ts';
@@ -22,6 +23,7 @@ export function AppShell() {
   const [tradeCoinId, setTradeCoinId] = useState<number | null>(null);
   const [tradeSide, setTradeSide] = useState<'BUY' | 'SELL'>('BUY');
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [dockCoinId, setDockCoinId] = useState<number | null>(null);
   // Issue #38: the trade a guest was starting when they were sent to sign in.
   const [resumeTrade, setResumeTrade] = useState<TradeIntent | null>(null);
@@ -44,6 +46,7 @@ export function AppShell() {
         setTradeSide(side);
       },
       openHowToPlay: () => setHowToPlayOpen(true),
+      openAppearance: () => setAppearanceOpen(true),
       setTradeDock: setDockCoinId
     }),
     []
@@ -111,6 +114,12 @@ export function AppShell() {
       />
       <TradeSheet coinId={tradeCoinId} side={tradeSide} onClose={closeTrade} onRequestAuth={handOffTradeToAuth} />
       <HowToPlayDialog open={howToPlayOpen} onClose={() => setHowToPlayOpen(false)} />
+      <AppearanceDialog
+        open={appearanceOpen}
+        onClose={() => setAppearanceOpen(false)}
+        isDark={isDark}
+        onThemeToggle={toggleTheme}
+      />
     </ShellServicesProvider>
   );
 }

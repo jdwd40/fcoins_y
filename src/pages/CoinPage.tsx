@@ -258,7 +258,7 @@ export function CoinPage() {
             {owned && holding && (
               <Card className="p-4 sm:p-5" aria-label={`Your position — ${pnlWord}`}>
                 <h2 className="font-display font-bold text-ink mb-3">Your position</h2>
-                <dl className="grid grid-cols-2 gap-2 text-sm">
+                <dl className="stat-grid text-sm">
                   <div className="stat-cell">
                     <dt className="label mb-1">Quantity</dt>
                     <dd className="font-mono text-ink tnum"><QuantityText value={holding.quantity} symbol={coin.symbol} /></dd>
@@ -313,7 +313,7 @@ function CoinStats({ coinId }: { coinId: number }) {
   return (
     <Card className="p-4 sm:p-5" aria-label="Coin statistics">
       <h2 className="font-display font-bold text-ink mb-3">Statistics</h2>
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+      <dl className="stat-grid text-sm">
         <div className="stat-cell">
           <dt className="label mb-1">Market cap</dt>
           <dd className="font-mono text-ink tnum">{coin.market_cap}</dd>

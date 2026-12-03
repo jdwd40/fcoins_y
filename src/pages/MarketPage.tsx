@@ -100,7 +100,7 @@ export function MarketPage() {
                   type="button"
                   aria-pressed={filter === f.id}
                   onClick={() => setFilter(f.id)}
-                  className={`chip min-h-[36px] transition-colors ${
+                  className={`chip min-h-[44px] transition-colors ${
                     filter === f.id ? 'border-brand text-brand bg-accent-soft' : 'hover:border-rule-strong'
                   }`}
                 >
@@ -113,7 +113,7 @@ export function MarketPage() {
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as BoardSort)}
-                className="bg-surface-2 border border-rule rounded-lg text-sm text-ink px-2 py-1.5 min-h-[36px]"
+                className="bg-surface-2 border border-rule rounded-lg text-sm text-ink px-2 py-1.5 min-h-[44px]"
               >
                 {BOARD_SORTS.map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
@@ -303,7 +303,7 @@ function AccountSummaryCard() {
             <div className="font-mono text-lg font-semibold text-ink tnum">{formatCurrency(account.holdingsValue)}</div>
           </div>
           {myEntry && leaderboard && (
-            <Link to="/leaderboard" className="group">
+            <Link to="/leaderboard" className="group tap">
               <div className="label mb-1 group-hover:text-brand transition-colors">Rank</div>
               <div className="font-mono text-lg font-semibold text-brand tnum whitespace-nowrap">
                 #{myEntry.rank} <span className="text-ink-mute font-normal">of {leaderboard.entries.length}</span>
@@ -438,10 +438,12 @@ function BoardCard({
       <div className="relative pointer-events-none">
         {/* Line 1: avatar · name (all remaining width) · price + the change over
             the sparkline's own window, tagged (issue #34). */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
           <CoinAvatar symbol={coin.symbol} coinId={coin.coinId} size="sm" />
-          <span className="min-w-0 flex-1 font-semibold text-ink truncate">{coin.name}</span>
-          <div className="flex items-baseline gap-2 shrink-0">
+          {/* Issue #40: the name keeps a readable minimum; at large text on a
+              narrow phone the price drops to its own line instead. */}
+          <span className="min-w-[5.5rem] flex-1 font-semibold text-ink truncate">{coin.name}</span>
+          <div className="flex items-baseline gap-2 shrink-0 ml-auto">
             <span className="font-semibold text-ink"><Price value={coin.currentPrice} flash /></span>
             <Delta pct={windowChange.changePct} windowLabel={BOARD_WINDOW_A11Y} tag={BOARD_WINDOW_TAG} className="text-xs" />
           </div>
@@ -551,7 +553,7 @@ function LiveEventsPeek() {
         <ul className="space-y-2">
           {events.map(({ coinId, kind, event }) => (
             <li key={event.eventId} className="flex items-center gap-2 text-sm">
-              <Link to={`/coin/${coinId}`} className="font-mono font-bold text-brand hover:underline shrink-0">
+              <Link to={`/coin/${coinId}`} className="tap font-mono font-bold text-brand hover:underline shrink-0">
                 {coinById.get(coinId)?.symbol ?? `#${coinId}`}
               </Link>
               <span className="text-ink-dim truncate flex-1">{event.name}</span>
@@ -588,17 +590,17 @@ function RecentActivityPeek() {
       ) : (
         <ul className="space-y-2">
           {transactions.map((tx) => (
-            <li key={tx.persistentTransactionId} className="flex items-center gap-2 text-sm">
+            <li key={tx.persistentTransactionId} className="flex flex-wrap items-center gap-x-2 text-sm">
               <Badge tone={tx.type === 'BUY' ? 'up' : 'down'}>
                 {tx.type === 'BUY' ? '▲ Buy' : '▼ Sell'}
               </Badge>
-              <Link to={`/coin/${tx.coinId}`} className="font-mono font-bold text-ink hover:text-brand shrink-0">
+              <Link to={`/coin/${tx.coinId}`} className="tap font-mono font-bold text-ink hover:text-brand shrink-0">
                 {tx.symbol}
               </Link>
-              <span className="text-xs text-ink-mute truncate flex-1">
+              <span className="text-xs text-ink-mute truncate flex-1 min-w-[4rem]">
                 <QuantityText value={tx.quantity} /> @ {formatCurrency(tx.price)}
               </span>
-              <span className={`font-mono text-xs tnum ${tx.type === 'BUY' ? 'text-down' : 'text-up'}`}>
+              <span className={`ml-auto whitespace-nowrap font-mono text-xs tnum ${tx.type === 'BUY' ? 'text-down' : 'text-up'}`}>
                 {tx.type === 'BUY' ? '−' : '+'}{formatCurrency(tx.totalAmount)}
               </span>
             </li>

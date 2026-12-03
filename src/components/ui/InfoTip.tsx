@@ -45,7 +45,7 @@ export function InfoTip({ label, text }: InfoTipProps) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`About: ${label}`}
-        className="inline-flex items-center justify-center w-5 h-5 rounded-full border border-rule text-ink-mute hover:text-brand hover:border-brand text-xs font-bold ml-1"
+        className="tap inline-flex items-center justify-center w-5 h-5 rounded-full border border-rule text-ink-mute hover:text-brand hover:border-brand text-xs font-bold ml-1"
       >
         ?
       </button>
