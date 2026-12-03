@@ -20,5 +20,8 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* Unit tests run under node --test via tsx and need Node's types; they are
+     type-checked by their own runtime, not by the browser app project. */
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }
