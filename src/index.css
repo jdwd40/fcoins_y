@@ -603,6 +603,41 @@
 .candle-flat .candle-wick,
 .candle-flat .candle-body { stroke: var(--flat); fill: var(--flat); }
 .candle-forming { opacity: 0.72; }
+/* Issue #41: candle inspection. */
+.candle-plot { cursor: crosshair; -webkit-tap-highlight-color: transparent; }
+.candle-selected-band { fill: color-mix(in srgb, var(--brand) 22%, transparent); }
+.candle-readout {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 0.6rem 0.75rem;
+}
+.candle-ohlc {
+  display: grid;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.35rem;
+  grid-template-columns: repeat(auto-fit, minmax(calc(4.25rem * var(--text-scale)), 1fr));
+}
+.candle-live-swatch {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 2px;
+  background: var(--brand);
+  vertical-align: baseline;
+}
+.candle-data th,
+.candle-data td { padding: 0.45rem 0.6rem; text-align: right; white-space: nowrap; }
+.candle-data thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-weight: 600;
+  font-size: calc(0.75rem * var(--text-scale));
+}
+.candle-data tbody tr { border-top: 1px solid var(--border); cursor: pointer; }
+.candle-data .candle-data-selected { background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .candle-entry {
   stroke: var(--golden);
   stroke-width: 1.25;

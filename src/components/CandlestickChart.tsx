@@ -4,6 +4,8 @@ import type { PriceHistoryResponse } from '../types';
 import { computePeriodSummary } from '../utils/priceSummary.ts';
 import { clipPointsSince, entryMarkerVisible } from '../utils/sparkline.ts';
 import { formatPrice } from '../utils/formatPrice.ts';
+import { Maximize2, Table2 } from 'lucide-react';
+import { Dialog } from './ui/Dialog.tsx';
 import { useTextSize } from '../hooks/useTextSize.ts';
 import { scaledPx } from '../utils/textSize.ts';
 import {
@@ -17,7 +19,12 @@ import {
 import {
   CANDLE_REFRESH_MS,
   aggregateSanitized,
+  candleSpanLabel,
   candleTargetFor,
+  findCandleIndexAt,
+  formatCandleTime,
+  nearestCandleIndex,
+  stepCandleIndex,
   connectCandles,
   describeCandles,
   formatTimeTicks,
@@ -66,6 +73,14 @@ interface CandlestickChartProps {
   /** Show the big current-price figure in the header (default true). The
    *  coin page hero already shows the live price, so it passes false. */
   showCurrentPrice?: boolean;
+  /** Issue #41: the page's own live quote. When given, the chart's live-price
+   *  line and tag use it, so the header and the chart never disagree while a
+   *  history refresh is in flight. */
+  livePrice?: number | null;
+  /** Issue #41: this instance is the expanded view (no Expand control). */
+  expanded?: boolean;
+  /** Called when the player picks another range (keeps views in step). */
+  onRangeChange?: (range: CoinChartRange) => void;
 }
 
 const API_BASE = API_BASE_URL;
@@ -97,6 +112,9 @@ export function CandlestickChart({
   averageEntryPrice = null,
   heightClass = 'h-[260px] sm:h-[420px]',
   showCurrentPrice = true,
+  livePrice = null,
+  expanded = false,
+  onRangeChange,
 }: CandlestickChartProps) {
   const primaryRanges = (ranges ?? COIN_CHART_RANGES).map((r) => clampCoinChartRange(r));
   const [selectedRange, setSelectedRange] = useState<CoinChartRange>(() =>
@@ -106,6 +124,18 @@ export function CandlestickChart({
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Issue #41: the inspected candle is remembered by its TIME, never by
+  // index, so it survives a refresh, a resize and re-bucketing.
+  const [selectedT, setSelectedT] = useState<number | null>(null);
+  const [showData, setShowData] = useState(false);
+  const [expandOpen, setExpandOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const chooseRange = (value: CoinChartRange) => {
+    const next = clampCoinChartRange(value);
+    setSelectedRange(next);
+    setSelectedT(null);
+    onRangeChange?.(next);
+  };
   const { textSize } = useTextSize();
   const axisFontPx = scaledPx(CANDLE_AXIS_BASE_PX, textSize);
 
@@ -208,7 +238,11 @@ export function CandlestickChart({
   const current = loaded && loaded.key === requestKey ? loaded : null;
   const currentError = !current && error && error.key === requestKey ? error : null;
   const candles = useMemo(() => current?.candles ?? [], [current]);
-  const latestValue = current?.latestValue ?? null;
+  // The page's live quote wins over the history response's own latest value.
+  const historyLatest = current?.latestValue ?? null;
+  const latestValue = current
+    ? (typeof livePrice === 'number' && Number.isFinite(livePrice) && livePrice > 0 ? livePrice : historyLatest)
+    : null;
   const raw = current?.raw ?? false;
 
   const summary = useMemo(
@@ -283,11 +317,58 @@ export function CandlestickChart({
     entryMarked,
   });
 
+  // --- Candle inspection (issue #41) ---------------------------------------
+  const drawn = chart?.series.candles ?? [];
+  const slotMs = chart?.series.slotMs ?? 60_000;
+  const selectedIndex = chart ? findCandleIndexAt(drawn, slotMs, selectedT) : -1;
+  const shownIndex = selectedIndex >= 0 ? selectedIndex : drawn.length - 1;
+  const shownCandle = shownIndex >= 0 ? drawn[shownIndex] : null;
+  const selectedShape = chart && selectedIndex >= 0 ? chart.layout.shapes[selectedIndex] ?? null : null;
+  const spanLabel = candleSpanLabel(slotMs);
+
+  const selectIndex = (index: number) => {
+    const candle = drawn[index];
+    if (!candle) return;
+    setSelectedT(candle.t);
+    setAnnouncement(
+      `Candle at ${formatCandleTime(candle.t, slotMs)}: open ${formatPrice(candle.open)}, high ${formatPrice(candle.high)}, low ${formatPrice(candle.low)}, close ${formatPrice(candle.close)}.`
+    );
+  };
+  const clearSelection = () => {
+    setSelectedT(null);
+    setAnnouncement('Showing the latest candle.');
+  };
+  // A tap (click) selects the nearest candle; tapping it again clears. No
+  // touch handlers, so a vertical swipe over the plot scrolls the page.
+  const onPlotClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!chart) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    if (x > chart.plotWidth) return;
+    const index = nearestCandleIndex(chart.layout.shapes, x);
+    if (index < 0) return;
+    if (index === selectedIndex) clearSelection();
+    else selectIndex(index);
+  };
+  const onPlotKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && selectedIndex >= 0) {
+      // Only swallow Escape when it clears a selection (else it closes a dialog).
+      event.preventDefault();
+      event.stopPropagation();
+      clearSelection();
+      return;
+    }
+    const next = stepCandleIndex(selectedIndex, drawn.length, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    selectIndex(next);
+  };
+
   const rangeButton = (value: CoinChartRange) => (
     <button
       key={value}
       type="button"
-      onClick={() => setSelectedRange(clampCoinChartRange(value))}
+      onClick={() => chooseRange(value)}
       aria-pressed={selectedRange === value}
       className={`flex-1 sm:flex-none min-h-[44px] min-w-[3rem] px-1 sm:px-4 py-2 font-mono text-sm tracking-[0.5px] uppercase border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
         selectedRange === value
@@ -340,8 +421,16 @@ export function CandlestickChart({
         {primaryRanges.map(rangeButton)}
       </div>
 
-      {/* Chart area with states */}
-      <div className="relative" role="img" aria-label={ariaLabel}>
+      {/* Chart area with states. Tap or use the arrow keys to inspect a
+          candle (issue #41); the SVG itself carries the text summary. */}
+      <div
+        className="candle-plot relative -mx-1.5 sm:mx-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/70"
+        role="group"
+        tabIndex={chart ? 0 : -1}
+        aria-label={`${symbol} candles. Use the left and right arrow keys to inspect a candle, Escape to return to the latest.`}
+        onClick={onPlotClick}
+        onKeyDown={onPlotKeyDown}
+      >
         {showLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-card/70 z-10">
             <div className="text-sm text-ink-mute animate-flicker">Loading price history…</div>
@@ -370,10 +459,20 @@ export function CandlestickChart({
               width={size.width}
               height={size.height}
               viewBox={`0 0 ${size.width} ${size.height}`}
-              aria-hidden="true"
+              role="img" aria-label={ariaLabel}
               focusable="false"
             >
               <g transform={`translate(0 ${MARGIN_TOP})`}>
+                {/* Selected candle: a band behind it plus a guide line. */}
+                {selectedShape && (
+                  <rect
+                    className="candle-selected-band"
+                    x={Math.max(0, selectedShape.x - Math.max(chart.layout.slotWidth, 10) / 2)}
+                    y={0}
+                    width={Math.max(chart.layout.slotWidth, 10)}
+                    height={chart.plotHeight}
+                  />
+                )}
                 {/* Price grid + axis labels (right). */}
                 {chart.yTicks.map((value) => {
                   const y = yForPrice(value, chart.domain, chart.plotHeight);
@@ -458,6 +557,135 @@ export function CandlestickChart({
           )}
         </div>
       </div>
+      <p className="sr-only" aria-live="polite">{announcement}</p>
+
+      {/* Readout (issue #41): the selected candle, or the latest one, with
+          its own timestamp — and the live price labelled separately. */}
+      {chart && shownCandle && (
+        <div className="candle-readout" data-testid="candle-readout">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="label" data-testid="candle-readout-title">
+              {selectedIndex >= 0 ? 'Selected candle' : 'Latest candle'} ·{' '}
+              <time dateTime={new Date(shownCandle.t).toISOString()}>{formatCandleTime(shownCandle.t, slotMs)}</time>
+              {spanLabel && <> · {spanLabel}</>}
+              {!shownCandle.complete && <> · still forming</>}
+            </span>
+            {selectedIndex >= 0 && (
+              <button type="button" onClick={clearSelection} className="tap text-xs font-semibold text-brand hover:underline min-h-[28px]">
+                Show latest
+              </button>
+            )}
+          </div>
+          <dl className="candle-ohlc font-mono tnum">
+            {([['Open', shownCandle.open], ['High', shownCandle.high], ['Low', shownCandle.low], ['Close', shownCandle.close]] as const).map(([name, value]) => (
+              <div key={name}>
+                <dt className="text-xs text-ink-mute">{name}</dt>
+                <dd className="text-sm text-ink">{formatPrice(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          {latestValue !== null && (
+            <p className="text-xs text-ink-mute mt-1.5" data-testid="candle-live-price">
+              <span className="candle-live-swatch" aria-hidden="true" /> Live price{' '}
+              <span className="font-mono tnum text-ink">{formatPrice(latestValue)}</span>
+              <span className="hidden min-[360px]:inline"> — the highlighted line and tag</span>
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Chart tools: data view for everyone, Expand in the inline chart.
+          Always mounted, so the Expand launcher still exists to take focus
+          back after a range change made inside the expanded view. */}
+      {(
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-ink flex-1 min-w-[9rem]"
+            aria-expanded={showData}
+            disabled={!chart}
+            onClick={() => setShowData((v) => !v)}
+          >
+            <Table2 className="w-4 h-4" aria-hidden="true" /> {showData ? 'Hide data' : 'View data'}
+          </button>
+          {!expanded && (
+            <button type="button" className="btn-ink flex-1 min-w-[9rem]" onClick={() => setExpandOpen(true)}>
+              <Maximize2 className="w-4 h-4" aria-hidden="true" /> Expand chart
+            </button>
+          )}
+        </div>
+      )}
+
+      {chart && showData && (
+        <div
+          className="candle-data max-h-72 overflow-auto rounded-lg border border-rule"
+          role="region"
+          tabIndex={0}
+          aria-label={`${symbol} ${rangeLabel} candle data`}
+        >
+          <table className="w-full text-sm font-mono tnum">
+            <caption className="sr-only">
+              {symbol} {rangeLabel} candles, newest first. Each candle covers {spanLabel}.
+            </caption>
+            <thead>
+              <tr>
+                {['Time', 'Open', 'High', 'Low', 'Close'].map((h) => (
+                  <th key={h} scope="col" className={h === 'Time' ? 'text-left' : 'text-right'}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {drawn.map((candle, index) => ({ candle, index })).reverse().map(({ candle, index }) => (
+                <tr
+                  key={candle.t}
+                  className={index === selectedIndex ? 'candle-data-selected' : ''}
+                  aria-current={index === selectedIndex ? 'true' : undefined}
+                  onClick={() => (index === selectedIndex ? clearSelection() : selectIndex(index))}
+                >
+                  <th scope="row" className="text-left font-normal">
+                    {formatCandleTime(candle.t, slotMs)}
+                    {!candle.complete && <span className="text-ink-mute"> ·forming</span>}
+                  </th>
+                  <td>{formatPrice(candle.open)}</td>
+                  <td>{formatPrice(candle.high)}</td>
+                  <td>{formatPrice(candle.low)}</td>
+                  <td>{formatPrice(candle.close)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Expanded view: the same chart with more room. Dialog provides the
+          close button, Escape, focus trap and focus restore to the launcher. */}
+      {!expanded && (
+        <Dialog
+          open={expandOpen}
+          onClose={() => setExpandOpen(false)}
+          title={`${symbol} chart`}
+          panelClassName="sm:max-w-4xl"
+        >
+          {expandOpen && (
+            <CandlestickChart
+              coinId={coinId}
+              ranges={ranges}
+              initialRange={selectedRange}
+              cycleStartTime={cycleStartTime}
+              averageEntryPrice={averageEntryPrice}
+              heightClass="h-[46dvh] min-h-[220px]"
+              showCurrentPrice
+              livePrice={livePrice}
+              expanded
+              onRangeChange={chooseRange}
+            />
+          )}
+          <button type="button" className="btn-ink w-full mt-4" onClick={() => setExpandOpen(false)}>
+            Close chart
+          </button>
+        </Dialog>
+      )}
+
       {entryMarked && averageEntryPrice !== null && (
         <p className="font-mono text-xs text-gold tnum">
           ┄ Your average entry {formatPrice(averageEntryPrice)}
