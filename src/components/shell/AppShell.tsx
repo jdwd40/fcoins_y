@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { TopBar } from './TopBar.tsx';
 import { WorldStrip } from './WorldStrip.tsx';
@@ -6,7 +6,8 @@ import { BottomTabBar } from './BottomTabBar.tsx';
 import { AuthDialog } from './AuthDialog.tsx';
 import { TradeSheet } from './TradeSheet.tsx';
 import { HowToPlayDialog } from './HowToPlayDialog.tsx';
-import { ShellServicesProvider, type AuthTab, type ShellServices } from './shellServices.ts';
+import { ShellServicesProvider, type AuthTab, type ShellServices, type TradeIntent } from './shellServices.ts';
+import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../hooks/usePageTitle.ts';
 
 // The player app shell: sticky top bar, world strip, page outlet, bottom tab
@@ -22,6 +23,9 @@ export function AppShell() {
   const [tradeSide, setTradeSide] = useState<'BUY' | 'SELL'>('BUY');
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [dockCoinId, setDockCoinId] = useState<number | null>(null);
+  // Issue #38: the trade a guest was starting when they were sent to sign in.
+  const [resumeTrade, setResumeTrade] = useState<TradeIntent | null>(null);
+  const { showToast } = useToast();
 
   // Scroll to top on every route change.
   useEffect(() => {
@@ -31,6 +35,7 @@ export function AppShell() {
   const services = useMemo<ShellServices>(
     () => ({
       openAuth: (tab = 'signin') => {
+        setResumeTrade(null);
         setAuthTab(tab);
         setAuthOpen(true);
       },
@@ -43,6 +48,36 @@ export function AppShell() {
     }),
     []
   );
+
+  // Issue #38: a guest tapping "Sign in to trade" inside the trade sheet used
+  // to get the sign-in dialog BEHIND the sheet. The sheet now hands off: it
+  // closes, the intended coin and side are remembered, and sign-in is the one
+  // active dialog. Success reopens that ticket at amount entry; cancelling
+  // drops the intent and places nothing. Focus follows the Dialog primitive:
+  // the sheet's opener (the Buy/Sell/Trade control) becomes the auth dialog's
+  // opener, so cancel returns focus to the original trade control.
+  const handOffTradeToAuth = useCallback((intent: TradeIntent) => {
+    setTradeCoinId(null);
+    setResumeTrade(intent);
+    setAuthTab('signin');
+    setAuthOpen(true);
+  }, []);
+  const closeTrade = useCallback(() => setTradeCoinId(null), []);
+  const cancelAuth = useCallback(() => {
+    setAuthOpen(false);
+    if (resumeTrade !== null) {
+      setResumeTrade(null);
+      showToast('Sign-in cancelled — no order was placed. Sign in any time to trade.', 'info');
+    }
+  }, [resumeTrade, showToast]);
+  const completeAuth = useCallback(() => {
+    setAuthOpen(false);
+    if (resumeTrade !== null) {
+      setTradeSide(resumeTrade.side);
+      setTradeCoinId(resumeTrade.coinId);
+      setResumeTrade(null);
+    }
+  }, [resumeTrade]);
 
   return (
     <ShellServicesProvider value={services}>
@@ -66,8 +101,15 @@ export function AppShell() {
         <BottomTabBar dockCoinId={dockCoinId} onTrade={services.openTrade} />
       </div>
 
-      <AuthDialog open={authOpen} tab={authTab} onTabChange={setAuthTab} onClose={() => setAuthOpen(false)} />
-      <TradeSheet coinId={tradeCoinId} side={tradeSide} onClose={() => setTradeCoinId(null)} />
+      <AuthDialog
+        open={authOpen}
+        tab={authTab}
+        onTabChange={setAuthTab}
+        onClose={cancelAuth}
+        onSuccess={completeAuth}
+        resumeTrade={resumeTrade}
+      />
+      <TradeSheet coinId={tradeCoinId} side={tradeSide} onClose={closeTrade} onRequestAuth={handOffTradeToAuth} />
       <HowToPlayDialog open={howToPlayOpen} onClose={() => setHowToPlayOpen(false)} />
     </ShellServicesProvider>
   );

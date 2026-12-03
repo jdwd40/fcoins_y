@@ -10,6 +10,8 @@ import { X } from 'lucide-react';
 //   - Tab is trapped inside while open
 //   - focus moves into the dialog on open and returns to the opener on close
 //     (guarded by isConnected so unmounted openers never throw)
+//   - ONE dialog at a time: flows that move between dialogs hand off (close
+//     one, open the next) rather than stacking — see AppShell (issue #38)
 //   - body scroll is locked while open
 //   - bottom sheet on phones, centred panel from sm up
 
@@ -29,6 +31,13 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
   const panelRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
   const titleId = useId();
+  // The latest onClose without re-running the focus effect: a parent
+  // re-render with a new callback identity must not bounce focus out to the
+  // opener and back (issue #38).
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   // Focus management: in on open, back to the opener on close.
   useEffect(() => {
@@ -40,7 +49,7 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !panel) return;
@@ -77,7 +86,7 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
         opener.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

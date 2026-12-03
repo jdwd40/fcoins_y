@@ -5,6 +5,12 @@ import { createContext, useContext } from 'react';
 
 export type AuthTab = 'signin' | 'register';
 
+/** A trade the player was starting when sign-in was requested (issue #38). */
+export interface TradeIntent {
+  coinId: number;
+  side: 'BUY' | 'SELL';
+}
+
 export interface ShellServices {
   openAuth: (tab?: AuthTab) => void;
   openTrade: (coinId: number, side?: 'BUY' | 'SELL') => void;
