@@ -12,14 +12,15 @@ export type BoardSort = 'featured' | 'movers' | 'price-desc';
 export const BOARD_FILTERS: readonly { id: BoardFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'owned', label: 'Owned' },
-  { id: 'rising', label: 'Rising' },
-  { id: 'falling', label: 'Falling' },
+  // Rising/Falling describe the server's 1-minute move (issue #34: labelled).
+  { id: 'rising', label: 'Rising · 1m' },
+  { id: 'falling', label: 'Falling · 1m' },
   { id: 'events', label: 'With events' }
 ];
 
 export const BOARD_SORTS: readonly { id: BoardSort; label: string }[] = [
   { id: 'featured', label: 'Featured' },
-  { id: 'movers', label: 'Biggest movers' },
+  { id: 'movers', label: 'Biggest 1m movers' },
   { id: 'price-desc', label: 'Price high → low' }
 ];
 

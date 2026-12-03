@@ -3,13 +3,16 @@
 // Pin the local zone so clock-label assertions are deterministic.
 (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = 'UTC';
 
-import test from 'node:test';
+import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   aggregateCandles,
   aggregateSanitized,
   candleTargetFor,
+  connectCandles,
+  CONNECT_MAX_GAP_SLOTS,
+  type Candle,
   describeCandles,
   formatTimeTicks,
   inferSlotMs,
@@ -595,4 +598,70 @@ test('describeCandles summarises direction, change, high/low and the entry line'
     symbol: 'E', rangeLabel: '12H', candles: [], latestValue: null, averageEntry: null, entryMarked: false
   });
   assert.match(empty, /no price history for this period yet/);
+});
+
+// --- Issue #34: connected candles ---------------------------------------------
+
+describe('connectCandles (issue #34)', () => {
+  const candle = (t: number, open: number, close: number): Candle => ({
+    t,
+    open,
+    high: Math.max(open, close),
+    low: Math.min(open, close),
+    close,
+    samples: 2,
+    complete: true
+  });
+
+  it('opens each candle at the previous close and widens high/low to include it', () => {
+    const series = { slotMs: 60_000, candles: [candle(0, 10, 11), candle(60_000, 12, 13), candle(120_000, 9, 8)] };
+    const out = connectCandles(series).candles;
+    assert.deepEqual([out[0].open, out[0].close], [10, 11], 'first candle is untouched');
+    assert.deepEqual([out[1].open, out[1].low, out[1].high, out[1].close], [11, 11, 13, 13]);
+    assert.deepEqual([out[2].open, out[2].low, out[2].high, out[2].close], [13, 8, 13, 8]);
+  });
+
+  it('never invents a price: every value is an observed open/high/low/close', () => {
+    const series = { slotMs: 60_000, candles: [candle(0, 1, 2), candle(60_000, 5, 4), candle(120_000, 3, 6)] };
+    const observed = new Set(series.candles.flatMap((c) => [c.open, c.high, c.low, c.close]));
+    for (const c of connectCandles(series).candles) {
+      for (const value of [c.open, c.high, c.low, c.close]) assert.ok(observed.has(value));
+    }
+  });
+
+  it('bridges a missed tick or two but keeps a real feed break as a gap', () => {
+    const series = {
+      slotMs: 60_000,
+      candles: [candle(0, 10, 11), candle(180_000, 20, 21), candle(180_000 + 4 * 60_000, 30, 31)]
+    };
+    const out = connectCandles(series).candles;
+    assert.equal(out[1].open, 11, 'a gap of ≤ CONNECT_MAX_GAP_SLOTS slots is bridged');
+    assert.equal(out[2].open, 30, 'a longer break keeps the candle\'s own open');
+    assert.equal(out.length, 3, 'empty buckets are never filled in');
+    assert.equal(CONNECT_MAX_GAP_SLOTS, 3);
+  });
+
+  it('does not mutate its input and passes short series through', () => {
+    const series = { slotMs: 60_000, candles: [candle(0, 10, 11), candle(60_000, 12, 13)] };
+    const snapshot = JSON.stringify(series);
+    connectCandles(series);
+    assert.equal(JSON.stringify(series), snapshot);
+    const single = { slotMs: 60_000, candles: [candle(0, 1, 2)] };
+    assert.equal(connectCandles(single), single);
+    assert.deepEqual(connectCandles({ slotMs: 60_000, candles: [] }).candles, []);
+  });
+
+  it('a live-cadence 10-minute window (30s samples) draws ten connected one-minute candles', () => {
+    const start = Date.UTC(2026, 11, 3, 12, 40, 0);
+    const points = Array.from({ length: 20 }, (_, i) => {
+      const price = 100 + Math.sin(i / 2) * 5;
+      return { time: new Date(start + i * 30_000 + 5_000).toISOString(), open: price, high: price, low: price, close: price, samples: 1, complete: true };
+    });
+    const series = connectCandles(aggregateCandles(points, 48, { raw: true }));
+    assert.equal(series.candles.length, 10);
+    for (let i = 1; i < series.candles.length; i++) {
+      assert.equal(series.candles[i].t - series.candles[i - 1].t, 60_000, 'no empty slot');
+      assert.equal(series.candles[i].open, series.candles[i - 1].close, 'no floating body');
+    }
+  });
 });

@@ -16,6 +16,7 @@ import {
   CANDLE_REFRESH_MS,
   aggregateSanitized,
   candleTargetFor,
+  connectCandles,
   describeCandles,
   formatTimeTicks,
   isRawHistory,
@@ -218,7 +219,9 @@ export function CandlestickChart({
     const plotWidth = Math.max(40, size.width - axisWidth);
     const plotHeight = Math.max(40, size.height - MARGIN_TOP - MARGIN_BOTTOM);
 
-    const series = aggregateSanitized(candles, candleTargetFor(selectedRange, plotWidth), { raw });
+    // Issue #34: candles are connected (each opens at the previous close), so
+    // a sparse feed draws a continuous series instead of floating bodies.
+    const series = connectCandles(aggregateSanitized(candles, candleTargetFor(selectedRange, plotWidth), { raw }));
     const domain = visiblePriceDomain(series.candles, latestValue);
     if (!domain) return null;
     const layout = layoutCandles(series, domain, { width: plotWidth, height: plotHeight });
@@ -297,7 +300,11 @@ export function CandlestickChart({
             </div>
           )}
           {summary && (
-            <div className={`mt-1 text-sm sm:text-lg font-semibold ${changeClass}`}>{changeText}</div>
+            <div className={`mt-1 text-sm sm:text-lg font-semibold ${changeClass}`}>
+              {changeText}
+              {/* Issue #34: the change is over the SELECTED chart range. */}
+              <span className="ml-2 label">{rangeLabel} chart</span>
+            </div>
           )}
           {!summary && current && (
             <div className="mt-1 text-sm text-ink-mute">No change data for period</div>

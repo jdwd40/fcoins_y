@@ -295,6 +295,40 @@ export function aggregateSanitized(
   return { candles, slotMs: bucketMs };
 }
 
+// --- Continuity ---------------------------------------------------------------
+
+// A candle further than this many slots from its predecessor is a real feed
+// break: it keeps its own open and the gap stays visible.
+export const CONNECT_MAX_GAP_SLOTS = 3;
+
+/**
+ * Issue #34: make a sparse series continuous. The live feed samples every
+ * ~30s, so a 1-minute candle holds only two observations: drawn alone, its
+ * body floats clear of its neighbours and the 10M/30M charts look full of
+ * holes. Each candle therefore opens at the PREVIOUS candle's close — the
+ * last real price before it — and its high/low widen to include that price.
+ * Nothing is invented: every value is an observed price, empty buckets are
+ * still never filled in, and a candle after a real feed break (more than
+ * CONNECT_MAX_GAP_SLOTS away) keeps its own open.
+ */
+export function connectCandles(series: CandleSeries): CandleSeries {
+  const { candles } = series;
+  if (!Array.isArray(candles) || candles.length < 2) return series;
+  const slotMs = series.slotMs > 0 ? series.slotMs : inferSlotMs(candles);
+  const connected: Candle[] = [{ ...candles[0] }];
+  for (let i = 1; i < candles.length; i++) {
+    const previous = candles[i - 1];
+    const candle = { ...candles[i] };
+    if (candle.t - previous.t <= slotMs * CONNECT_MAX_GAP_SLOTS) {
+      candle.open = previous.close;
+      candle.high = Math.max(candle.high, previous.close);
+      candle.low = Math.min(candle.low, previous.close);
+    }
+    connected.push(candle);
+  }
+  return { candles: connected, slotMs: series.slotMs };
+}
+
 // --- Price domain --------------------------------------------------------------
 
 export interface PriceDomain {

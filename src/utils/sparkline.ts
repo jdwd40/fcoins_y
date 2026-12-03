@@ -69,6 +69,24 @@ export function sparklineRangeForCoin(
   return '2H';
 }
 
+// Issue #34: every board row uses ONE window, so neighbouring sparklines and
+// the board's change column are directly comparable. (The per-archetype
+// mapping above still picks the coin page chart's opening range, where the
+// range is labelled and switchable.)
+export const BOARD_SPARKLINE_RANGE: SparklineRange = '30M';
+
+// Compact window tags for column headers and inline change figures.
+export const SPARKLINE_RANGE_SHORT: Record<SparklineRange, string> = {
+  '10M': '10m',
+  '30M': '30m',
+  '1H': '1h',
+  '2H': '2h',
+  '24H': '24h',
+  '7D': '7d',
+  '30D': '30d',
+  ALL: 'all'
+};
+
 // Human range wording for aria text and captions.
 export const SPARKLINE_RANGE_LABEL: Record<SparklineRange, string> = {
   '10M': '10-minute',

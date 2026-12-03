@@ -176,8 +176,10 @@ export function CoinPage() {
               </span>
               {!coin.dead && (
                 <>
-                  <Delta pct={coin.recentChangePct} className="text-lg" />
-                  <span className="text-sm text-ink-mute">Momentum {momentumArrow(coin.momentum)}</span>
+                  {/* Issue #34: both figures are the server's 1-minute read —
+                      tagged, so they are never mistaken for the chart range. */}
+                  <Delta pct={coin.recentChangePct} className="text-lg" tag="1m" />
+                  <span className="text-sm text-ink-mute">1-min momentum {momentumArrow(coin.momentum)}</span>
                 </>
               )}
             </div>
@@ -321,7 +323,7 @@ function CoinStats({ coinId }: { coinId: number }) {
           <dd className="font-mono text-ink tnum">{coin.circulating_supply.toLocaleString('en-GB')}</dd>
         </div>
         <div className="stat-cell">
-          <dt className="label mb-1">24h change</dt>
+          <dt className="label mb-1">24h change</dt>{/* window-labelled (issue #34) */}
           <dd className="tnum"><Delta pct={coin.price_change_24h} windowLabel="over 24 hours" /></dd>
         </div>
         <div className="stat-cell">

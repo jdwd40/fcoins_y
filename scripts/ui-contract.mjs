@@ -686,9 +686,34 @@ assert.match(marketPage, /#\{entry\.rank\}/);
 assert.match(marketPage, /soonestEndingEvents\(collectActiveEvents\(runtime\), 5\)/);
 assert.match(marketPage, /usePersistentTransactions\(5\)/);
 // Sparklines on the board.
-assert.match(marketPage, /<CoinSparkline coin=\{coin\} cycleStartTime=\{null\} \/>/);
-// Phone cards use the compact sparkline (no caption, 28px) so cards stay ~100px.
-assert.match(marketPage, /<CoinSparkline coin=\{coin\} cycleStartTime=\{null\} compact \/>/);
+// Issue #34: rows and phone cards both use the compact sparkline (no caption,
+// 28px); the window is named ONCE in the column header and shared by the
+// change column, which is computed from the sparkline's own history.
+assert.equal(
+  (marketPage.match(/<CoinSparkline coin=\{coin\} cycleStartTime=\{null\} compact \/>/g) || []).length,
+  2,
+  'desktop row and phone card both render the compact sparkline'
+);
+assert.match(marketPage, /<span>\{BOARD_WINDOW_TAG\} change<\/span><span>\{BOARD_WINDOW_TAG\} chart<\/span>/);
+assert.equal(
+  (marketPage.match(/<Delta pct=\{windowChange\.changePct\} windowLabel=\{BOARD_WINDOW_A11Y\}/g) || []).length,
+  2,
+  'row and card change figures describe the sparkline window'
+);
+assert.doesNotMatch(marketPage, /<span>1m<\/span>/, 'no bare 1m column beside a longer sparkline');
+assert.match(sparklineUtil, /BOARD_SPARKLINE_RANGE: SparklineRange = '30M'/);
+assert.match(useCoinSparkline, /const range = BOARD_SPARKLINE_RANGE;/, 'one window for every board row');
+assert.match(useCoinSparkline, /export function useCoinWindowChange/);
+assert.match(marketBoard, /label: 'Rising · 1m'/);
+assert.match(marketBoard, /label: 'Falling · 1m'/);
+assert.match(marketPage, /label="Rising · 1m"/);
+// Issue #34: coin page figures carry their window; candles are connected.
+assert.match(coinPage, /<Delta pct=\{coin\.recentChangePct\} className="text-lg" tag="1m" \/>/);
+assert.match(coinPage, /1-min momentum \{momentumArrow\(coin\.momentum\)\}/);
+assert.match(coinPage, /24h change/);
+assert.match(chart, /\{rangeLabel\} chart/);
+assert.match(chart, /connectCandles\(aggregateSanitized\(candles, candleTargetFor\(selectedRange, plotWidth\), \{ raw \}\)\)/);
+assert.match(candlestickUtil, /export function connectCandles\b/);
 assert.match(coinSparkline, /compact\?: boolean/);
 assert.match(coinSparkline, /sparkline-svg-compact/);
 // Price flash + Delta on the board.
