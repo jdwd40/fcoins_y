@@ -5,7 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Dialog } from '../ui/Dialog.tsx';
 import { Button } from '../ui/Button.tsx';
-import type { AuthTab } from './shellServices.ts';
+import { usePersistent } from '../../context/PersistentContext.tsx';
+import type { AuthTab, TradeIntent } from './shellServices.ts';
 
 // Auth dialog: Sign in / Create account tabs. Real labels, autocomplete
 // hints, show/hide password, role="alert" errors, loading state. Switching
@@ -16,16 +17,24 @@ interface AuthDialogProps {
   open: boolean;
   tab: AuthTab;
   onTabChange: (tab: AuthTab) => void;
+  /** Dismissed without signing in (Escape, close button, backdrop). */
   onClose: () => void;
+  /** Signed in / registered. Defaults to onClose. */
+  onSuccess?: () => void;
+  /** Issue #38: the trade that resumes after a successful sign-in. */
+  resumeTrade?: TradeIntent | null;
 }
 
-export function AuthDialog({ open, tab, onTabChange, onClose }: AuthDialogProps) {
+export function AuthDialog({ open, tab, onTabChange, onClose, onSuccess, resumeTrade = null }: AuthDialogProps) {
   const { login, register, error, loading, clearError } = useAuth();
   const { showToast } = useToast();
   const [formData, setFormData] = useState({ email: '', password: '', username: '' });
   const [showPassword, setShowPassword] = useState(false);
 
   const isLogin = tab === 'signin';
+  const finish = onSuccess ?? onClose;
+  const { signals } = usePersistent();
+  const resumeCoin = resumeTrade ? signals?.coins.find((c) => c.coinId === resumeTrade.coinId) ?? null : null;
 
   const switchTab = (next: AuthTab) => {
     if (next === tab) return;
@@ -40,13 +49,13 @@ export function AuthDialog({ open, tab, onTabChange, onClose }: AuthDialogProps)
         const success = await login({ email: formData.email, password: formData.password });
         if (success) {
           showToast('Welcome back to the market', 'success');
-          onClose();
+          finish();
         }
       } else {
         const success = await register(formData);
         if (success) {
           showToast('Your account is ready — welcome to the market', 'success');
-          onClose();
+          finish();
         }
       }
     } catch {
@@ -80,6 +89,14 @@ export function AuthDialog({ open, tab, onTabChange, onClose }: AuthDialogProps)
           Create account
         </button>
       </div>
+
+      {resumeTrade && (
+        <p className="mb-4 rounded-lg border border-rule bg-surface-2 px-3 py-2 text-sm text-ink-dim" data-testid="auth-resume-note">
+          Sign in to continue to your {resumeTrade.side === 'BUY' ? 'buy' : 'sell'}
+          {resumeCoin ? ` of ${resumeCoin.name} (${resumeCoin.symbol})` : ''}. Nothing is placed until you
+          review and confirm it.
+        </p>
+      )}
 
       {error && (
         <div className="mb-4 rounded-lg border border-down/50 bg-down/10 px-3 py-2" role="alert">

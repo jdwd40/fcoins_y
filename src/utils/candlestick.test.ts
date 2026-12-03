@@ -12,7 +12,6 @@ import {
   candleTargetFor,
   connectCandles,
   CONNECT_MAX_GAP_SLOTS,
-  type Candle,
   describeCandles,
   formatTimeTicks,
   inferSlotMs,

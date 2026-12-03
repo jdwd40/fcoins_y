@@ -635,6 +635,31 @@ assert.match(authDialog, /aria-label=\{showPassword \? 'Hide password' : 'Show p
 assert.match(authDialog, /aria-pressed=\{showPassword\}/);
 assert.match(authDialog, /role="alert"/);
 assert.match(authDialog, /clearError\(\)/, 'switching tabs clears the error');
+// Issue #38: a guest's "Sign in to trade" inside the trade sheet HANDS OFF —
+// the sheet closes and sign-in is the single active dialog (it used to open
+// behind the sheet). Success resumes the intended coin and side; cancel drops
+// the intent and places nothing.
+assert.match(tradeTicket, /onRequestAuth \? onRequestAuth\(side\) : openAuth\('signin'\)/);
+assert.match(tradeSheet, /onRequestAuth\(\{ coinId, side: intentSide \}\)/);
+const handOff = appShell.slice(appShell.indexOf('const handOffTradeToAuth'), appShell.indexOf('const closeTrade'));
+assert.ok(
+  handOff.indexOf('setTradeCoinId(null)') !== -1 && handOff.indexOf('setTradeCoinId(null)') < handOff.indexOf('setAuthOpen(true)'),
+  'the trade sheet closes before sign-in opens'
+);
+assert.match(handOff, /setResumeTrade\(intent\)/);
+const completeAuth = appShell.slice(appShell.indexOf('const completeAuth'));
+assert.match(completeAuth, /setTradeSide\(resumeTrade\.side\);\s*\n\s*setTradeCoinId\(resumeTrade\.coinId\);/, 'sign-in resumes the coin and side');
+const cancelAuth = appShell.slice(appShell.indexOf('const cancelAuth'), appShell.indexOf('const completeAuth'));
+assert.doesNotMatch(cancelAuth, /setTradeCoinId/, 'a cancelled sign-in never reopens the ticket');
+assert.match(cancelAuth, /no order was placed/);
+assert.match(appShell, /onClose=\{cancelAuth\}\s*\n\s*onSuccess=\{completeAuth\}/);
+assert.match(authDialog, /const finish = onSuccess \?\? onClose;/);
+assert.equal((authDialog.match(/finish\(\);/g) || []).length, 2, 'login and register both resume through onSuccess');
+assert.match(authDialog, /Nothing is placed until you\s+review and confirm it/);
+assert.doesNotMatch(appShell, /\btrade\(/, 'the shell never places an order');
+// The focus effect must not re-run on a new onClose identity (focus bounce).
+assert.match(dialog, /onCloseRef\.current\(\)/);
+assert.match(dialog, /\}, \[open\]\);/);
 
 // ============================================================================
 // How to play

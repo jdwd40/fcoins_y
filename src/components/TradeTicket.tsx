@@ -77,9 +77,14 @@ interface TradeTicketProps {
   initialSide?: 'BUY' | 'SELL';
   /** Called after a successful trade (the sheet closes itself). */
   onDone?: () => void;
+  /** Issue #38: when the ticket sits inside the trade sheet, a guest's
+   *  "Sign in to trade" hands off to the shell (which closes the sheet and
+   *  resumes this coin and side after sign-in) instead of stacking a second
+   *  dialog. Inline tickets leave this unset and open sign-in directly. */
+  onRequestAuth?: (side: 'BUY' | 'SELL') => void;
 }
 
-export function TradeTicket({ coinId, initialSide = 'BUY', onDone }: TradeTicketProps) {
+export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth }: TradeTicketProps) {
   const { user, handleSessionExpired } = useAuth();
   const { showToast } = useToast();
   const { openAuth } = useShellServices();
@@ -206,7 +211,7 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone }: TradeTicket
     return (
       <div className="text-center py-2">
         <p className="text-sm text-ink-dim mb-4">Sign in to trade the persistent market.</p>
-        <Button variant="primary" block onClick={() => openAuth('signin')}>
+        <Button variant="primary" block onClick={() => (onRequestAuth ? onRequestAuth(side) : openAuth('signin'))}>
           Sign in to trade
         </Button>
       </div>
