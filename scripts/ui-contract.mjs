@@ -318,7 +318,11 @@ assert.doesNotMatch(persistentContext, /apocalypseId|cycleId/);
 assert.doesNotMatch(persistentContext, /\bfetch\(/, 'context fetches ride the service');
 // trade() returns the parsed server result so the receipt is verbatim.
 assert.match(persistentContext, /Promise<PersistentTradeResult>/);
-assert.match(persistentContext, /await syncNow\(\);\s*\n\s*return result;/);
+// Issue #39: the resync still always runs after a trade but is NOT awaited —
+// the receipt (built from the trade response itself) must not wait on the
+// public feeds.
+assert.match(persistentContext, /void syncNow\(\);\s*\n\s*return result;/);
+assert.doesNotMatch(persistentContext, /await syncNow\(\);\s*\n\s*return result;/);
 
 // ============================================================================
 // TradeTicket: the consolidated trade surface
@@ -535,7 +539,45 @@ assert.match(dialog, /opener\.isConnected/, 'focus restore guarded by isConnecte
 assert.match(dialog, /document\.body\.style\.overflow = 'hidden'/, 'body scroll lock');
 assert.match(dialog, /items-end sm:items-center/, 'bottom sheet on phones, centred panel ≥640px');
 assert.match(dialog, /rounded-t-2xl sm:rounded-2xl/);
-assert.match(dialog, /max-h-\[92vh\] overflow-y-auto/);
+// Issue #39: adaptive sheet — the overlay tracks the visual viewport (the
+// on-screen keyboard never covers the action row), the panel may fill it,
+// the body scrolls, and the bottom edge respects the safe area.
+assert.match(dialog, /window\.visualViewport/);
+assert.match(dialog, /h-\[100dvh\]/);
+assert.match(dialog, /max-h-full flex flex-col/);
+assert.match(dialog, /dialog-body flex-1 min-h-0 overflow-y-auto/);
+assert.match(styles, /\.dialog-body \{[\s\S]*?env\(safe-area-inset-bottom, 0px\)/);
+assert.match(styles, /\.dialog-body \.trade-actions \{[\s\S]*?position: sticky;[\s\S]*?bottom: calc\(-1\.25rem - env\(safe-area-inset-bottom, 0px\)\);/);
+// Issue #39: review — estimate is the hero figure, Back to edit keeps the
+// quantity, pending is explicit, a rejection stays in the sheet.
+assert.match(tradeTicket, /data-testid="review-estimate"/);
+assert.match(tradeTicket, /\{buying \? 'Estimated cost' : 'Estimated proceeds'\}/);
+assert.match(tradeTicket, /Expected cash balance/);
+assert.match(tradeTicket, /setAmount\(formatQuantity\(snap\.quantity\)\);/, 'editing keeps the reviewed quantity');
+assert.match(tradeTicket, /Back to edit/);
+assert.match(tradeTicket, /\{pending \? 'Placing trade…' : \(/);
+assert.match(tradeTicket, /disabled=\{pending \|\| blocked\}/);
+assert.match(tradeTicket, /data-testid="trade-rejection"/);
+// Issue #39: receipt — executed transaction + post-trade account, kept until
+// Done or View transaction (the Portfolio ledger); no success toast over it.
+assert.match(tradeTicket, /\{bought \? 'Buy complete' : 'Sell complete'\}/);
+assert.match(tradeTicket, /formatCurrency\(tx\.totalAmount\)/);
+assert.match(tradeTicket, /formatCurrency\(stage\.result\.account\.cash\)/);
+assert.match(tradeTicket, /View transaction/);
+assert.match(tradeTicket, /navigate\('\/portfolio#transactions', \{ state: \{ highlightTransactionId: tx\.persistentTransactionId \} \}\)/);
+assert.doesNotMatch(tradeTicket, /setTimeout/, 'the receipt never auto-dismisses');
+assert.match(
+  tradeTicket,
+  /if \(isCurrent\(\)\) setStage\(\{ stage: 'receipt'[^\n]*\n\s*else \{/,
+  'a success toast is only the fallback when no receipt can show'
+);
+assert.match(portfolioPage, /id="transactions"/);
+assert.match(portfolioPage, /location\.hash !== '#transactions'/);
+assert.match(portfolioPage, /highlightTransactionId/);
+// Issue #39: amount — large decimal field and what the player has.
+assert.match(tradeTicket, /className="input-ink trade-amount-input"/);
+assert.match(tradeTicket, /Available cash/);
+assert.match(tradeTicket, /You hold/);
 assert.match(dialog, /aria-label="Close dialog"/);
 
 // ============================================================================

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePersistent } from '../context/PersistentContext.tsx';
@@ -39,6 +39,24 @@ export function PortfolioPage() {
   const { transactions, error: txError, loading: txLoading, refresh } = usePersistentTransactions(100);
 
   const [txFilter, setTxFilter] = useState<TxFilter>('all');
+
+  // Issue #39: the trade receipt's "View transaction" lands here
+  // (/portfolio#transactions) with the executed transaction's id in router
+  // state. The ledger scrolls into view and that row is marked.
+  const location = useLocation();
+  const highlightTransactionId =
+    (location.state as { highlightTransactionId?: unknown } | null)?.highlightTransactionId ?? null;
+  const ledgerRef = useRef<HTMLDivElement | null>(null);
+  // Wait for the ledger rows too: scrolling before they render lands short.
+  const ledgerReady = !!user && synced && account !== null && transactions !== null;
+  useEffect(() => {
+    if (location.hash !== '#transactions' || !ledgerReady) return;
+    const frame = window.requestAnimationFrame(() => {
+      ledgerRef.current?.scrollIntoView({ block: 'start' });
+      ledgerRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.hash, location.key, ledgerReady]);
   const [holdingsSort, setHoldingsSort] = useState<HoldingsSort>('value');
 
   if (!user) {
@@ -214,6 +232,7 @@ export function PortfolioPage() {
       </Card>
 
       {/* Transactions */}
+      <div id="transactions" ref={ledgerRef} tabIndex={-1} className="scroll-mt-20 outline-none">
       <Card className="p-5 sm:p-6" aria-label="Transaction history">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="font-display font-bold text-ink">Transactions</h2>
@@ -260,7 +279,13 @@ export function PortfolioPage() {
                 <div className="label mb-1.5">{group.label}</div>
                 <ul className="divide-rule border border-rule rounded-xl overflow-hidden">
                   {group.items.map((tx) => (
-                    <li key={tx.persistentTransactionId} className="flex items-center gap-3 px-3 py-2.5 bg-surface">
+                    <li
+                      key={tx.persistentTransactionId}
+                      className={`flex items-center gap-3 px-3 py-2.5 bg-surface ${
+                        tx.persistentTransactionId === highlightTransactionId ? 'leaderboard-me' : ''
+                      }`}
+                      aria-current={tx.persistentTransactionId === highlightTransactionId ? 'true' : undefined}
+                    >
                       <Badge tone={tx.type === 'BUY' ? 'up' : 'down'}>
                         {tx.type === 'BUY' ? '▲ Buy' : '▼ Sell'}
                       </Badge>
@@ -295,6 +320,7 @@ export function PortfolioPage() {
           <p className="text-xs text-ink-mute mt-2" role="status">Refreshing…</p>
         )}
       </Card>
+      </div>
     </div>
   );
 }

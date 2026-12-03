@@ -390,6 +390,59 @@
   /* Docked mode (issue #31): icon-only tabs share the one bar with Buy/Sell. */
   .tabbar-tab-compact { flex: none; width: 44px; min-height: 44px; border-radius: 10px; }
 
+  /* Dialog body (issue #39): scrolls inside the sheet; the bottom padding
+     includes the phone's safe area so the last control is never under the
+     home indicator. */
+  .dialog-body {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+
+  /* Trade ticket action row. Inside a dialog it sticks to the bottom of the
+     sheet so the active button stays reachable while the stage scrolls
+     (short screens, large text, on-screen keyboard). Inline (desktop coin
+     page) it is a plain row. */
+  .trade-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    margin-top: 1.25rem;
+  }
+  /* Two actions share a row when each has room for its label on one line;
+     otherwise (320px, large text) they stack full-width. */
+  .trade-actions > * { flex: 1 1 9rem; min-width: min(9rem, 100%); }
+  .dialog-body .trade-actions {
+    position: sticky;
+    /* The sticky edge is the scroller's CONTENT box: pull the row down over
+       the body's own bottom padding so nothing shows beneath it. */
+    bottom: calc(-1.25rem - env(safe-area-inset-bottom, 0px));
+    z-index: 1;
+    margin-inline: -1.25rem;
+    margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom, 0px));
+    padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  @media (min-width: 640px) {
+    .dialog-body .trade-actions { margin-inline: -1.5rem; padding-inline: 1.5rem; }
+  }
+
+  /* The amount field: large, one-handed. */
+  .trade-amount-input {
+    min-height: 3.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+    padding-right: 4rem;
+  }
+
+  .trade-figure {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-2);
+    padding: 1rem;
+    text-align: center;
+  }
+
   /* Comfortable tap targets. */
   .tap-target { min-height: 44px; }
   .tap-target-lg { min-height: 48px; }
