@@ -30,6 +30,9 @@ const apocalypseMonitor = read('src/components/ApocalypseMonitor.tsx');
 
 // Persistent runtime
 const persistentService = read('src/services/persistentService.ts');
+// Issue #51: the shared request path and wire-contract validators.
+const httpService = read('src/services/http.ts');
+const contractService = read('src/services/contract.ts');
 const persistentContext = read('src/context/PersistentContext.tsx');
 const persistentTrading = read('src/utils/persistentTrading.ts');
 const persistentCountdown = read('src/utils/persistentCountdown.ts');
@@ -237,8 +240,9 @@ assert.match(gameLogic, /LEADERBOARD_RULE_COPY = `Finish above \$\{GAME_STARTING
 // ============================================================================
 assert.match(persistentService, /\/persistent\/account/);
 assert.match(persistentService, /\/persistent\/transactions/);
-assert.match(persistentService, /\/persistent\/trades\/buy/);
-assert.match(persistentService, /\/persistent\/trades\/sell/);
+assert.match(persistentService, /`\/persistent\/trades\/\$\{side\}`/);
+assert.match(persistentService, /postPersistentTrade\('buy', token, trade, signal\)/);
+assert.match(persistentService, /postPersistentTrade\('sell', token, trade, signal\)/);
 assert.match(persistentService, /\/persistent\/leaderboard/);
 assert.match(persistentService, /\/persistent\/signals/);
 assert.match(persistentService, /\/persistent\/runtime/);
@@ -252,8 +256,8 @@ assert.match(persistentService, /export async function getPersistentRuntime/);
 // Trade requests are EXACTLY { coin_id, quantity }: no price, no user id.
 assert.equal(
   (persistentService.match(/body: \{ coin_id: coinId, quantity \}/g) || []).length,
-  2,
-  'buy AND sell must both send exactly { coin_id, quantity }'
+  1,
+  'buy AND sell share postPersistentTrade, which sends exactly { coin_id, quantity }'
 );
 assert.doesNotMatch(persistentService, /body: \{[^}]*cycle/i);
 assert.doesNotMatch(persistentService, /payload\.(apocalypseId|cycleId)/);
@@ -275,8 +279,13 @@ assert.match(persistentService, /GENESIS_NORMAL/);
 assert.match(persistentService, /OTHER_SAFE/);
 assert.match(persistentService, /netWorth/);
 assert.match(persistentService, /worldId/);
-assert.match(persistentService, /SessionExpiredError/);
-assert.match(persistentService, /response\.status === 401/);
+// A 401 on any persistent call is SessionExpiredError (shared game error vocabulary).
+assert.match(persistentService, /requestJson\(path, options, parse, GAME_REQUEST_ERRORS\)/);
+assert.match(gameService, /unauthorized: \(\) => new SessionExpiredError\(\)/);
+assert.match(httpService, /if \(response\.status === 401\) throw errors\.unauthorized\(\);/);
+assert.match(httpService, /API_BASE_URL/);
+assert.doesNotMatch(httpService, /console\.(log|error|warn|info|debug)/);
+assert.doesNotMatch(contractService, /console\.(log|error|warn|info|debug)/);
 // Leaderboard order is authoritative — parser preserves backend order.
 assert.match(persistentService, /never re-sort/);
 
@@ -1286,8 +1295,11 @@ for (const testFile of [
 assert.doesNotMatch(gameService, /\/game\/diagnostics/);
 assert.match(monitorService, /\/game\/diagnostics\/monitor\/cycles/);
 assert.match(monitorService, /\/game\/diagnostics\/monitor\?cycleId=/);
-assert.match(monitorService, /API_BASE_URL/);
-assert.match(monitorService, /Authorization: `Bearer \$\{trimmed\}`/);
+// The trimmed operator token goes only to the shared request path, which
+// sends it as the Bearer header; a 401 surfaces the fixed message.
+assert.match(monitorService, /requestJson\(path, \{ token: trimmed, signal \}, parse, MONITOR_REQUEST_ERRORS\)/);
+assert.match(monitorService, /unauthorized: \(\) => new MonitorApiError\(INVALID_MONITOR_TOKEN_MESSAGE, 401\)/);
+assert.match(httpService, /headers\.Authorization = `Bearer \$\{token\}`/);
 assert.match(monitorService, /export class MonitorApiError/);
 assert.match(monitorService, /INVALID_MONITOR_TOKEN_MESSAGE/);
 assert.match(monitorService, /export async function getMonitorCycles/);
