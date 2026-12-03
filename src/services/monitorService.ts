@@ -1,4 +1,5 @@
-import { API_BASE_URL } from './apiConfig.ts';
+import { isRecord, requireCycleStatus, requireFiniteNumber, requireString } from './contract.ts';
+import { requestJson, type RequestErrors } from './http.ts';
 
 // Apocalypse Monitor Phase 3 Plan 1: typed REST client for the read-only
 // operator diagnostics monitor (backend issue #21, Apocalypse Monitor
@@ -104,34 +105,10 @@ export const INVALID_MONITOR_TOKEN_MESSAGE =
 
 // --- Validation helpers -------------------------------------------------------
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function requireString(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (typeof payload[field] !== 'string' || (payload[field] as string).length === 0) {
-    throw new Error(`Invalid ${contract} response: ${field} must be a non-empty string`);
-  }
-}
-
 function requireNullableString(payload: Record<string, unknown>, field: string, contract: string): void {
   if (payload[field] !== null && typeof payload[field] !== 'string') {
     throw new Error(`Invalid ${contract} response: ${field} must be null or a string`);
   }
-}
-
-function requireFiniteNumber(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (typeof payload[field] !== 'number' || !Number.isFinite(payload[field] as number)) {
-    throw new Error(`Invalid ${contract} response: ${field} must be a finite number`);
-  }
-}
-
-function requireStatus(payload: Record<string, unknown>, contract: string): MonitorCycleStatus {
-  const status = payload.status;
-  if (status !== 'ACTIVE' && status !== 'SETTLING' && status !== 'COMPLETED') {
-    throw new Error(`Invalid ${contract} response: unknown status ${JSON.stringify(status)}`);
-  }
-  return status;
 }
 
 function requireAttribution(payload: Record<string, unknown>, field: string, contract: string): MonitorAttribution {
@@ -155,7 +132,7 @@ export function parseMonitorCycles(payload: unknown): MonitorCyclesResult {
   for (const row of payload.cycles as unknown[]) {
     if (!isRecord(row)) throw new Error(`Invalid ${contract} response: cycle must be an object`);
     requireString(row, 'cycleId', contract);
-    requireStatus(row, contract);
+    requireCycleStatus(row, contract);
     requireString(row, 'startTime', contract);
     requireString(row, 'endTime', contract);
     requireNullableString(row, 'settledAt', contract);
@@ -199,7 +176,7 @@ export function parseMonitorSnapshot(payload: unknown): MonitorSnapshot {
   if (!isRecord(payload)) throw new Error(`Invalid ${contract} response: expected a JSON object`);
   if (!isRecord(payload.cycle)) throw new Error(`Invalid ${contract} response: cycle must be an object`);
   requireString(payload.cycle, 'cycleId', contract);
-  requireStatus(payload.cycle, contract);
+  requireCycleStatus(payload.cycle, contract);
   requireString(payload.cycle, 'startTime', contract);
   requireString(payload.cycle, 'endTime', contract);
   requireNullableString(payload.cycle, 'settlementStartedAt', contract);
@@ -226,25 +203,15 @@ export function parseMonitorSnapshot(payload: unknown): MonitorSnapshot {
 
 // --- HTTP plumbing -------------------------------------------------------------
 
-async function parseJsonSafe(response: Response): Promise<unknown> {
-  const text = await response.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`Server returned a malformed response (HTTP ${response.status})`);
-  }
-}
+// A 401 surfaces the fixed message: the token is never echoed into an error.
+const MONITOR_REQUEST_ERRORS: RequestErrors = {
+  networkFailure: 'Network failure — the diagnostics server could not be reached',
+  unauthorized: () => new MonitorApiError(INVALID_MONITOR_TOKEN_MESSAGE, 401),
+  rejected: (message, status) => new MonitorApiError(message, status)
+};
 
-// Extract the backend's user-facing message from either error envelope:
-// domain rejections use { status:'error', message }; auth/legacy use { msg }.
-function errorMessageFrom(body: unknown, fallback: string): string {
-  if (isRecord(body)) {
-    if (typeof body.message === 'string' && body.message.length > 0) return body.message;
-    if (typeof body.msg === 'string' && body.msg.length > 0) return body.msg;
-  }
-  return fallback;
-}
-
+// GET only. The operator token is trimmed and sent as
+// `Authorization: Bearer ${trimmed}` by requestJson; never logged.
 async function monitorFetch<T>(
   path: string,
   token: string,
@@ -255,30 +222,7 @@ async function monitorFetch<T>(
   if (trimmed.length === 0) {
     throw new Error('A diagnostics token is required.');
   }
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    Authorization: `Bearer ${trimmed}`
-  };
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, { method: 'GET', headers, signal });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err;
-    throw new Error('Network failure — the diagnostics server could not be reached');
-  }
-  const payload = await parseJsonSafe(response);
-  if (response.status === 401) {
-    // Fixed message — the token is never echoed into the error surface.
-    throw new MonitorApiError(INVALID_MONITOR_TOKEN_MESSAGE, 401);
-  }
-  if (!response.ok) {
-    throw new MonitorApiError(errorMessageFrom(payload, `Request failed (HTTP ${response.status})`), response.status);
-  }
-  // The diagnostics API wraps payloads in { status:'success', data }.
-  const unwrapped = isRecord(payload) && payload.status === 'success' && 'data' in payload
-    ? payload.data
-    : payload;
-  return parse(unwrapped);
+  return requestJson(path, { token: trimmed, signal }, parse, MONITOR_REQUEST_ERRORS);
 }
 
 // --- Endpoints -----------------------------------------------------------------

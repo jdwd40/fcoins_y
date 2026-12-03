@@ -1,6 +1,16 @@
-import { API_BASE_URL } from './apiConfig.ts';
-import { SessionExpiredError } from './transactionService.ts';
-import { GameApiError } from './gameService.ts';
+import { GAME_REQUEST_ERRORS } from './gameService.ts';
+import {
+  isRecord,
+  requireBoolean,
+  requireFiniteInteger,
+  requireFiniteNumber,
+  requireNullableFiniteInteger,
+  requireNullableFiniteNumber,
+  requireNullableString,
+  requireOneOf,
+  requireString
+} from './contract.ts';
+import { requestJson, type RequestOptions } from './http.ts';
 
 // Persistent-market Stage 6: typed REST client for the additive persistent
 // backend surface (/api/persistent/*). This is the ONLY client the new
@@ -121,24 +131,6 @@ export interface PersistentLeaderboard {
   entries: PersistentLeaderboardEntry[];
 }
 
-// --- Validation helpers ------------------------------------------------------
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function requireString(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (typeof payload[field] !== 'string' || (payload[field] as string).length === 0) {
-    throw new Error(`Invalid ${contract} response: ${field} must be a non-empty string`);
-  }
-}
-
-function requireFiniteNumber(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (typeof payload[field] !== 'number' || !Number.isFinite(payload[field] as number)) {
-    throw new Error(`Invalid ${contract} response: ${field} must be a finite number`);
-  }
-}
-
 // The persistent contract is world-scoped, never cycle-scoped: any leaked
 // Apocalypse/cycle identifier in a persistent payload is a contract breach
 // and fails loudly instead of silently re-coupling the client to cycles.
@@ -147,18 +139,6 @@ function forbidCycleFields(payload: Record<string, unknown>, contract: string): 
     if (field in payload) {
       throw new Error(`Invalid ${contract} response: persistent payloads never carry ${field}`);
     }
-  }
-}
-
-function requireNullableFiniteNumber(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (payload[field] !== null && (typeof payload[field] !== 'number' || !Number.isFinite(payload[field] as number))) {
-    throw new Error(`Invalid ${contract} response: ${field} must be null or a finite number`);
-  }
-}
-
-function requireBoolean(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (typeof payload[field] !== 'boolean') {
-    throw new Error(`Invalid ${contract} response: ${field} must be a boolean`);
   }
 }
 
@@ -360,37 +340,6 @@ export interface PersistentMarketSignals {
 
 // --- Validation helpers for signals (strict contract) ------------------------
 
-function requireFiniteInteger(payload: Record<string, unknown>, field: string, contract: string): void {
-  const v = payload[field];
-  if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v)) {
-    throw new Error(`Invalid ${contract} response: ${field} must be a finite integer`);
-  }
-}
-
-function requirePersistentStatus(payload: Record<string, unknown>, contract: string): PersistentCoinStatus {
-  const s = payload.status;
-  if (s !== 'ALIVE' && s !== 'DEAD') {
-    throw new Error(`Invalid ${contract} response: unknown status ${JSON.stringify(s)}`);
-  }
-  return s;
-}
-
-function requirePersistentArchetype(payload: Record<string, unknown>, contract: string): PersistentArchetype {
-  const a = payload.archetype;
-  if (!PERSISTENT_ARCHETYPES.includes(a as PersistentArchetype)) {
-    throw new Error(`Invalid ${contract} response: unknown archetype ${JSON.stringify(a)}`);
-  }
-  return a as PersistentArchetype;
-}
-
-function requirePersistentMomentum(payload: Record<string, unknown>, contract: string): PersistentMomentum {
-  const m = payload.momentum;
-  if (!PERSISTENT_MOMENTUMS.includes(m as PersistentMomentum)) {
-    throw new Error(`Invalid ${contract} response: unknown momentum ${JSON.stringify(m)}`);
-  }
-  return m as PersistentMomentum;
-}
-
 function forbidUnknownFields(
   payload: Record<string, unknown>,
   known: readonly string[],
@@ -433,19 +382,19 @@ function parsePersistentCoinSignal(payload: unknown, contract: string): Persiste
     throw new Error(`Invalid ${contract} response: currentPrice must be >= 0`);
   }
   requireBoolean(payload, 'dead', contract);
-  const status = requirePersistentStatus(payload, contract);
+  const status = requireOneOf(payload, 'status', PERSISTENT_COIN_STATUSES, contract);
   if (payload.dead !== (status === 'DEAD')) {
     throw new Error(`Invalid ${contract} response: dead must agree with status`);
   }
   if (status === 'DEAD' && (payload.currentPrice as number) !== 0) {
     throw new Error(`Invalid ${contract} response: DEAD coin must have currentPrice exactly 0`);
   }
-  const archetype = requirePersistentArchetype(payload, contract);
+  const archetype = requireOneOf(payload, 'archetype', PERSISTENT_ARCHETYPES, contract);
   requireNullableFiniteNumber(payload, 'recentChangePct', contract);
   if (status === 'DEAD' && payload.recentChangePct !== null) {
     throw new Error(`Invalid ${contract} response: DEAD coin must have recentChangePct null`);
   }
-  const momentum = requirePersistentMomentum(payload, contract);
+  const momentum = requireOneOf(payload, 'momentum', PERSISTENT_MOMENTUMS, contract);
   if (status === 'DEAD' && momentum !== 'FLAT') {
     throw new Error(`Invalid ${contract} response: DEAD coin must have momentum FLAT`);
   }
@@ -487,62 +436,10 @@ export function parsePersistentMarketSignals(payload: unknown): PersistentMarket
 
 // --- HTTP plumbing ------------------------------------------------------------
 
-async function parseJsonSafe(response: Response): Promise<unknown> {
-  const text = await response.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`Server returned a malformed response (HTTP ${response.status})`);
-  }
-}
-
-// Same error-envelope convention as gameService: domain rejections carry
-// { status:'error', message }; legacy/auth failures carry { msg }.
-function errorMessageFrom(body: unknown, fallback: string): string {
-  if (isRecord(body)) {
-    if (typeof body.message === 'string' && body.message.length > 0) return body.message;
-    if (typeof body.msg === 'string' && body.msg.length > 0) return body.msg;
-  }
-  return fallback;
-}
-
-async function persistentFetch<T>(
-  path: string,
-  { token, method = 'GET', body, signal }: { token?: string; method?: string; body?: unknown; signal?: AbortSignal },
-  parse: (payload: unknown) => T
-): Promise<T> {
-  const headers: Record<string, string> = {
-    Accept: 'application/json'
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const init: RequestInit = { method, headers, signal };
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(body);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, init);
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err;
-    throw new Error('Network failure — the game server could not be reached');
-  }
-  const payload = await parseJsonSafe(response);
-
-  if (response.status === 401) {
-    throw new SessionExpiredError();
-  }
-  if (!response.ok) {
-    throw new GameApiError(errorMessageFrom(payload, `Request failed (HTTP ${response.status})`), response.status);
-  }
-  // The persistent API wraps payloads in { status:'success', data }.
-  const unwrapped = isRecord(payload) && payload.status === 'success' && 'data' in payload
-    ? payload.data
-    : payload;
-  return parse(unwrapped);
+// The persistent API answers with the game API's envelopes and errors: a 401
+// is SessionExpiredError, any other rejection a GameApiError.
+function persistentFetch<T>(path: string, options: RequestOptions, parse: (payload: unknown) => T): Promise<T> {
+  return requestJson(path, options, parse, GAME_REQUEST_ERRORS);
 }
 
 // --- Endpoints -----------------------------------------------------------------
@@ -562,31 +459,37 @@ export async function getPersistentTransactions(
   return persistentFetch(`/persistent/transactions${query}`, { token, signal }, parsePersistentTransactionsResponse);
 }
 
-// Buy at the server-locked live price. The request is exactly
-// { coin_id, quantity } — no price, no cycle id, no user id.
-export async function buyPersistentTrade(
+type PersistentTradeRequest = { coinId: number; quantity: number };
+
+// Trade at the server-locked live price. The request is exactly
+// { coin_id, quantity } for both sides: no price, no cycle id, no user id.
+function postPersistentTrade(
+  side: 'buy' | 'sell',
   token: string,
-  { coinId, quantity }: { coinId: number; quantity: number },
+  { coinId, quantity }: PersistentTradeRequest,
   signal?: AbortSignal
 ): Promise<PersistentTradeResult> {
   return persistentFetch(
-    '/persistent/trades/buy',
+    `/persistent/trades/${side}`,
     { token, method: 'POST', body: { coin_id: coinId, quantity }, signal },
     parsePersistentTradeResult
   );
 }
 
-// Sell at the server-locked live price. Same request shape as the buy.
-export async function sellPersistentTrade(
+export async function buyPersistentTrade(
   token: string,
-  { coinId, quantity }: { coinId: number; quantity: number },
+  trade: PersistentTradeRequest,
   signal?: AbortSignal
 ): Promise<PersistentTradeResult> {
-  return persistentFetch(
-    '/persistent/trades/sell',
-    { token, method: 'POST', body: { coin_id: coinId, quantity }, signal },
-    parsePersistentTradeResult
-  );
+  return postPersistentTrade('buy', token, trade, signal);
+}
+
+export async function sellPersistentTrade(
+  token: string,
+  trade: PersistentTradeRequest,
+  signal?: AbortSignal
+): Promise<PersistentTradeResult> {
+  return postPersistentTrade('sell', token, trade, signal);
 }
 
 // Stage 10B: public persistent leaderboard for THE active world. No auth —
@@ -713,27 +616,6 @@ export interface PersistentRuntime {
   bots: PersistentRuntimeBots | null;
 }
 
-function requireNullableString(payload: Record<string, unknown>, field: string, contract: string): void {
-  if (payload[field] !== null && (typeof payload[field] !== 'string' || (payload[field] as string).length === 0)) {
-    throw new Error(`Invalid ${contract} response: ${field} must be null or a non-empty string`);
-  }
-}
-
-function requireNullableFiniteInteger(payload: Record<string, unknown>, field: string, contract: string): void {
-  const v = payload[field];
-  if (v !== null && (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v))) {
-    throw new Error(`Invalid ${contract} response: ${field} must be null or a finite integer`);
-  }
-}
-
-function requireDirectorMode(payload: Record<string, unknown>, contract: string, pathPrefix = ''): PersistentDirectorMode {
-  const mode = payload.mode;
-  if (!PERSISTENT_DIRECTOR_MODES.includes(mode as PersistentDirectorMode)) {
-    throw new Error(`Invalid ${contract} response: unknown ${pathPrefix}mode ${JSON.stringify(mode)}`);
-  }
-  return mode as PersistentDirectorMode;
-}
-
 function requireDirectorDirection(
   payload: Record<string, unknown>,
   contract: string,
@@ -751,14 +633,6 @@ function requireDirectorDirection(
     throw new Error(`Invalid ${contract} response: unknown ${pathPrefix}direction ${JSON.stringify(direction)}`);
   }
   return direction as PersistentDirectorDirection;
-}
-
-function requireSummaryCode(payload: Record<string, unknown>, contract: string, pathPrefix = ''): PersistentDecisionSummaryCode {
-  const code = payload.summaryCode;
-  if (!PERSISTENT_DECISION_SUMMARY_CODES.includes(code as PersistentDecisionSummaryCode)) {
-    throw new Error(`Invalid ${contract} response: unknown ${pathPrefix}summaryCode ${JSON.stringify(code)}`);
-  }
-  return code as PersistentDecisionSummaryCode;
 }
 
 function assertNormalProjection(
@@ -841,12 +715,12 @@ function parsePersistentDirectorDecision(
   const known = ['mode', 'direction', 'intensity', 'startedAt', 'endsAt', 'summaryCode'] as const;
   forbidUnknownFields(payload, known, contract, pathPrefix);
   forbidCycleFields(payload, contract);
-  const mode = requireDirectorMode(payload, contract, pathPrefix);
+  const mode = requireOneOf(payload, 'mode', PERSISTENT_DIRECTOR_MODES, contract, pathPrefix);
   const direction = requireDirectorDirection(payload, contract, { allowNull: true }, pathPrefix);
   requireFiniteNumber(payload, 'intensity', contract);
   requireString(payload, 'startedAt', contract);
   requireString(payload, 'endsAt', contract);
-  const summaryCode = requireSummaryCode(payload, contract, pathPrefix);
+  const summaryCode = requireOneOf(payload, 'summaryCode', PERSISTENT_DECISION_SUMMARY_CODES, contract, pathPrefix);
   assertNormalProjection(mode, direction, payload.intensity as number, contract, pathPrefix);
   return {
     mode,
@@ -877,7 +751,7 @@ function parsePersistentRuntimeDirector(payload: unknown, contract: string): Per
   ] as const;
   forbidUnknownFields(payload, known, contract, 'director.');
   forbidCycleFields(payload, contract);
-  const mode = requireDirectorMode(payload, contract, 'director.');
+  const mode = requireOneOf(payload, 'mode', PERSISTENT_DIRECTOR_MODES, contract, 'director.');
   const direction = requireDirectorDirection(payload, contract, { allowNull: true }, 'director.');
   requireFiniteNumber(payload, 'intensity', contract);
   requireString(payload, 'startedAt', contract);
