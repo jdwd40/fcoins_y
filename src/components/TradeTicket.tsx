@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Check, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -9,6 +10,7 @@ import { GameApiError } from '../services/gameService.ts';
 import type { PersistentTradeResult } from '../services/persistentService.ts';
 import {
   formatQuantity,
+  formatSignedGbp,
   quantityForNotional,
   quickBuyLabel,
   QUICK_BUY_NOTIONALS
@@ -18,6 +20,7 @@ import {
   formatQuantityCompact,
   isQuantityAbbreviated,
   quantityPlaceholder,
+  roundMoney,
   reviewDrift,
   reviewMatchesContext,
   validateTradeAmount,
@@ -44,6 +47,13 @@ import { useShellServices } from './shell/shellServices.ts';
 // before committing. Server domain rejections render verbatim and the
 // account resyncs through the shared context. Success is never optimistic:
 // the receipt renders the SERVER transaction only.
+//
+// Issue #39: three one-handed stages in one adaptive sheet — amount (large
+// decimal field, what you have, estimate), review (the estimate is the
+// largest figure, price moves beside it, Back to edit keeps the quantity,
+// "Placing trade…" while submitting, a rejection stays in the sheet) and
+// receipt ("Buy complete" / "Sell complete" from the executed transaction
+// and post-trade account, kept until Done or View transaction).
 //
 // Issue #32: the form validates as the player types (inline, accessible
 // message; Review disabled while invalid). The review panel renders a
@@ -88,6 +98,7 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
   const { user, handleSessionExpired } = useAuth();
   const { showToast } = useToast();
   const { openAuth } = useShellServices();
+  const navigate = useNavigate();
   const { account, synced, provisioned, accountError, signals, trade, syncNow } = usePersistent();
 
   const [side, setSide] = useState<'BUY' | 'SELL'>(initialSide);
@@ -176,13 +187,18 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
       // player still gets the toast for the coin actually traded, but no
       // receipt inside another coin's ticket.
       if (!isOwnIdentity()) return;
-      showToast(
-        snap.side === 'BUY'
-          ? `Bought ${formatQuantityCompact(snap.quantity)} ${snap.symbol} at the live price`
-          : `Sold ${formatQuantityCompact(snap.quantity)} ${snap.symbol} at the live price`,
-        'success'
-      );
       if (isCurrent()) setStage({ stage: 'receipt', generation: startedGeneration, snapshot: snap, result });
+      else {
+        // Issue #39: the receipt IS the confirmation. A toast is only the
+        // fallback when this ticket has moved on to another coin and no
+        // receipt can be shown for the trade that just settled.
+        showToast(
+          snap.side === 'BUY'
+            ? `Bought ${formatQuantityCompact(snap.quantity)} ${snap.symbol} at the live price`
+            : `Sold ${formatQuantityCompact(snap.quantity)} ${snap.symbol} at the live price`,
+          'success'
+        );
+      }
     } catch (err) {
       // An old identity's failure (including its expired session) must not
       // sign out, alert or re-render the current identity.
@@ -194,12 +210,13 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
       } else if (err instanceof GameApiError) {
         // Backend rejection BEFORE any mutation: the exact server message,
         // verbatim; the context already forced an account resync.
+        // Shown in the sheet with the edit path; toast only as a fallback.
         if (isCurrent()) setError(err.message);
-        showToast(err.message, 'error');
+        else showToast(err.message, 'error');
       } else {
         const message = err instanceof Error ? err.message : 'Trade failed';
         if (isCurrent()) setError(message);
-        showToast(message, 'error');
+        else showToast(message, 'error');
       }
     } finally {
       if (isCurrent()) setPending(false);
@@ -254,95 +271,124 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
   // --- Review stage (frozen snapshot) --------------------------------------------
   if (stage.stage === 'review') {
     const snap = stage.snapshot;
+    const buying = snap.side === 'BUY';
     // Drift is only meaningful while the review is open. While committing,
     // the account change IS this trade being adopted — never a second one.
     const drift = pending ? null : reviewDrift(snap, { price: currentPrice, cash, heldQuantity });
     const blocked = drift !== null && drift.blockingError !== null;
+    // Issue #39: editing keeps the reviewed quantity (typed, quick-buy or
+    // sell-all alike) — the exact ledger value goes back into the field.
+    const backToEdit = () => {
+      setAmount(formatQuantity(snap.quantity));
+      setError(null);
+      setStage(FORM_STAGE);
+    };
     return (
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <span className={`label ${snap.side === 'BUY' ? 'text-up' : 'text-down'}`}>
+      <div data-stage="review">
+        <div className="flex items-center justify-between mb-3">
+          <span className={`label ${buying ? 'text-up' : 'text-down'}`}>
             Review {snap.side === 'BUY' ? 'buy' : 'sell'} {snap.symbol} order
           </span>
           <button
             type="button"
-            onClick={() => setStage(FORM_STAGE)}
+            onClick={backToEdit}
             disabled={pending}
-            className="text-ink-mute hover:text-ink p-1"
+            className="text-ink-mute hover:text-ink min-h-[44px] min-w-[44px] grid place-items-center -mr-2"
             aria-label="Back to order form"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
-        <dl className="space-y-2 mb-5 font-mono text-sm" data-testid="trade-review">
-          <div className="flex justify-between gap-2">
+
+        {/* The estimate is the largest figure on the stage; a live price move
+            is reported right beside it. */}
+        <div className="trade-figure mb-4">
+          <div className="label mb-1">{buying ? 'Estimated cost' : 'Estimated proceeds'}</div>
+          <div className="numeral text-4xl text-ink break-all" data-testid="review-estimate">
+            {formatCurrency(snap.estimatedTotal)}
+          </div>
+          {drift !== null && drift.priceMoved ? (
+            <p className="text-sm text-warn mt-2" role="status" data-testid="review-drift">
+              Price moved to {formatPrice(currentPrice)} — now about{' '}
+              <strong className="font-mono tnum">{formatCurrency(drift.liveEstimatedTotal)}</strong>{' '}
+              <span className="font-mono tnum whitespace-nowrap">
+                ({formatSignedGbp(roundMoney(drift.liveEstimatedTotal - snap.estimatedTotal))})
+              </span>
+            </p>
+          ) : (
+            <p className="text-sm text-ink-mute mt-2">
+              <QuantityText value={snap.quantity} symbol={snap.symbol} /> at {formatPrice(snap.price)} each
+            </p>
+          )}
+        </div>
+
+        <dl className="space-y-2 font-mono text-sm" data-testid="trade-review">
+          <div className="flex justify-between gap-3">
             <dt className="text-ink-mute">Quantity</dt>
             <dd className="text-ink tnum text-right">
               <QuantityText value={snap.quantity} symbol={snap.symbol} />
               {isQuantityAbbreviated(snap.quantity) && (
-                <span className="block text-xs text-ink-mute">exact {formatQuantity(snap.quantity)}</span>
+                <span className="block text-xs text-ink-mute break-all">exact {formatQuantity(snap.quantity)}</span>
               )}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-3">
             <dt className="text-ink-mute">Unit price</dt>
             <dd className="text-ink tnum text-right">{formatPrice(snap.price)}</dd>
           </div>
-          <div className="flex justify-between gap-2 border-t border-rule pt-2 mt-2">
-            <dt className="text-ink font-bold">{snap.side === 'BUY' ? 'Estimated total' : 'Estimated proceeds'}</dt>
-            <dd className={`tnum font-bold text-right ${snap.side === 'BUY' ? 'text-up' : 'text-down'}`}>
-              {formatCurrency(snap.estimatedTotal)}
-            </dd>
-          </div>
           {snap.cashAfter !== null && (
-            <div className="flex justify-between gap-2">
-              <dt className="text-ink-mute">Cash after</dt>
-              <dd className="text-ink-dim tnum text-right" data-testid="review-cash-after">{formatCurrency(snap.cashAfter)}</dd>
+            <div className="flex justify-between gap-3 border-t border-rule pt-2">
+              <dt className="text-ink font-bold">Expected cash balance</dt>
+              <dd className="text-ink font-bold tnum text-right" data-testid="review-cash-after">{formatCurrency(snap.cashAfter)}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-3">
             <dt className="text-ink-mute">Holding after</dt>
             <dd className="text-ink-dim tnum text-right" data-testid="review-holding-after">
               <QuantityText value={snap.holdingAfter} symbol={snap.symbol} />
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-3">
             <dt className="text-ink-mute">Execution</dt>
-            <dd className="text-ink-dim tnum text-right">Server-locked live price</dd>
+            <dd className="text-ink-dim text-right">Server-locked live price</dd>
           </div>
         </dl>
-        <p className="text-xs text-ink-mute mb-4">
+        <p className="text-xs text-ink-mute mt-3">
           Estimates as of when you opened this review. The trade executes at the live price when you confirm.
         </p>
-        {drift !== null && (drift.priceMoved || drift.accountChanged) && (
-          <div className="text-xs text-warn mb-3 space-y-1" role="status" data-testid="review-drift">
-            {drift.priceMoved && (
-              <p>
-                The live price has moved to {formatPrice(currentPrice)} (est. {formatCurrency(drift.liveEstimatedTotal)}).
-              </p>
-            )}
-            {drift.accountChanged && <p>Your account changed since this review opened.</p>}
-          </div>
+        {drift !== null && drift.accountChanged && (
+          <p className="text-sm text-warn mt-2" role="status">Your account changed since this review opened.</p>
         )}
         {blocked && (
-          <div className="font-mono text-xs text-down mb-3" role="alert">
+          <InlineAlert tone="error" className="mt-3">
             {drift?.blockingError} Go back to adjust the order.
+          </InlineAlert>
+        )}
+        {/* A server rejection stays here, in the sheet, with the edit path. */}
+        {error && (
+          <div data-testid="trade-rejection">
+            <InlineAlert tone="error" className="mt-3">
+              Not placed — {error}
+            </InlineAlert>
           </div>
         )}
-        {error && (
-          <div className="font-mono text-xs text-down mb-3" role="alert">{error}</div>
+        {pending && (
+          <p className="text-sm text-ink-dim mt-3" role="status" data-testid="trade-pending">
+            Placing trade… please keep this open.
+          </p>
         )}
-        <div className="flex gap-3">
-          <Button variant="ghost" className="flex-1" disabled={pending} onClick={() => setStage(FORM_STAGE)}>
-            {error || blocked ? 'Back to edit' : 'Cancel'}
+        <div className="trade-actions">
+          <Button variant="ghost" className="flex-1" disabled={pending} onClick={backToEdit}>
+            Back to edit
           </Button>
           <Button
             variant={snap.side === 'BUY' ? 'buy' : 'sell'}
             className="flex-1"
             disabled={pending || blocked}
+            aria-busy={pending}
             onClick={() => void commitTrade(snap)}
           >
-            {pending ? 'Committing…' : (
+            {pending ? 'Placing trade…' : (
               <span className="inline-flex items-center gap-2 justify-center">
                 <Check className="w-4 h-4" aria-hidden="true" /> Confirm {snap.side === 'BUY' ? 'buy' : 'sell'}
               </span>
@@ -360,41 +406,79 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
     // The receipt names the COMMITTED transaction's instrument (the frozen
     // snapshot it was placed from), never whichever coin renders now.
     const receiptSymbol = tx.coinId === stage.snapshot.coinId ? stage.snapshot.symbol : `coin #${tx.coinId}`;
+    const finish = () => {
+      setStage(FORM_STAGE);
+      setAmount('');
+      onDone?.();
+    };
+    // Issue #39: every figure is the EXECUTED transaction and the post-trade
+    // account returned by the API. The receipt stays until Done or View
+    // transaction — no auto-dismiss and no success toast competing with it.
     return (
-      <div className="text-center py-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold mb-3 ${
-            bought ? 'border-up/50 bg-up/10 text-up' : 'border-down/50 bg-down/10 text-down'
-          }`}
-        >
-          {bought ? <TrendingUp className="w-4 h-4" aria-hidden="true" /> : <TrendingDown className="w-4 h-4" aria-hidden="true" />}
-          {bought ? 'Bought' : 'Sold'}
-        </span>
-        {/* Exact server values: full ledger quantity, never abbreviated. */}
-        <p className="font-mono text-ink tnum break-all" data-testid="receipt-line">
-          {formatQuantity(tx.quantity)} {receiptSymbol} @ <span title={`£${tx.price}`}>{formatPrice(tx.price)}</span>
-        </p>
-        <p className="font-mono text-lg font-bold text-ink tnum mt-1">{formatCurrency(tx.totalAmount)}</p>
-        <p className="text-xs text-ink-mute mt-2">
-          Executed at the server-locked live price. New cash balance: {formatCurrency(stage.result.account.cash)}.
-        </p>
-        <Button
-          variant="primary"
-          block
-          className="mt-5"
-          onClick={() => {
-            setStage(FORM_STAGE);
-            setAmount('');
-            onDone?.();
-          }}
-        >
-          Done
-        </Button>
+      <div data-stage="receipt">
+        <div className="text-center" role="status">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-bold mb-3 ${
+              bought ? 'border-up/50 bg-up/10 text-up' : 'border-down/50 bg-down/10 text-down'
+            }`}
+          >
+            <Check className="w-4 h-4" aria-hidden="true" />
+            {bought ? 'Buy complete' : 'Sell complete'}
+          </span>
+          <div className="trade-figure">
+            <div className="label mb-1">{bought ? 'You spent' : 'You received'}</div>
+            <div className="numeral text-4xl text-ink break-all" data-testid="receipt-total">
+              {formatCurrency(tx.totalAmount)}
+            </div>
+          </div>
+        </div>
+        <dl className="space-y-2 font-mono text-sm mt-4">
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-mute">{bought ? 'Bought' : 'Sold'}</dt>
+            <dd className="text-ink tnum text-right">
+              <QuantityText value={tx.quantity} symbol={receiptSymbol} />
+              {/* Exact server value: full ledger quantity, never abbreviated. */}
+              <span className="block text-xs text-ink-mute break-all" data-testid="receipt-line">
+                exact {formatQuantity(tx.quantity)} {receiptSymbol}
+              </span>
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-mute">Executed price</dt>
+            <dd className="text-ink tnum text-right"><span title={`£${tx.price}`}>{formatPrice(tx.price)}</span></dd>
+          </div>
+          <div className="flex justify-between gap-3 border-t border-rule pt-2">
+            <dt className="text-ink font-bold">Cash now</dt>
+            <dd className="text-ink font-bold tnum text-right" data-testid="receipt-cash">
+              {formatCurrency(stage.result.account.cash)}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-ink-mute">Reference</dt>
+            <dd className="text-ink-dim tnum text-right">#{tx.persistentTransactionId}</dd>
+          </div>
+        </dl>
+        <p className="text-xs text-ink-mute mt-3">Executed at the server-locked live price.</p>
+        <div className="trade-actions">
+          <Button
+            variant="ghost"
+            className="flex-1"
+            onClick={() => {
+              finish();
+              navigate('/portfolio#transactions', { state: { highlightTransactionId: tx.persistentTransactionId } });
+            }}
+          >
+            View transaction
+          </Button>
+          <Button variant="primary" className="flex-1" onClick={finish}>
+            Done
+          </Button>
+        </div>
       </div>
     );
   }
 
-  // --- Form stage ---------------------------------------------------------------
+  // --- Form stage (amount entry) -------------------------------------------------
   // Every path into review (typed quantity, quick-buy chip, sell-all) passes
   // the same amount rules and freezes the review snapshot at entry.
   const startReview = (quantity: number) => {
@@ -439,7 +523,7 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
   );
 
   return (
-    <div>
+    <div data-stage="amount">
       <SegmentedControl
         label="Trade side"
         className="w-full flex mb-4"
@@ -470,6 +554,23 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
         ]}
       />
 
+      {/* What the player has to trade with — always above the field. */}
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm text-ink-dim mb-3" data-testid="trade-available">
+        {side === 'BUY' ? (
+          <>
+            <span>Available cash</span>
+            <span className="font-mono tnum font-semibold text-ink">{cash === null ? '—' : formatCurrency(cash)}</span>
+          </>
+        ) : (
+          <>
+            <span>You hold</span>
+            <span className="font-mono tnum font-semibold text-ink" title={`Exact: ${formatQuantity(heldQuantity)} ${symbol}`}>
+              <QuantityText value={heldQuantity} symbol={symbol} />
+            </span>
+          </>
+        )}
+      </p>
+
       {side === 'BUY' && (
         <div className="mb-4">
           <div className="label mb-2">Quick buy</div>
@@ -491,7 +592,7 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
                     const quantity = quantityForNotional(notional, currentPrice);
                     if (quantity !== null) startReview(quantity);
                   }}
-                  className="min-h-[44px] rounded-[10px] border border-rule bg-surface-2 font-mono text-sm font-bold text-ink tnum hover:border-brand hover:text-brand transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="min-h-[44px] min-w-0 rounded-[10px] border border-rule bg-surface-2 font-mono text-sm font-bold text-ink tnum hover:border-brand hover:text-brand transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {quickBuyLabel(notional)}
                 </button>
@@ -506,18 +607,18 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
           You hold no {symbol} to sell.
         </p>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit}>
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-1">
               <label htmlFor={fieldId} className="label">Quantity</label>
               {side === 'SELL' && heldQuantity > 0 && (
                 <button
                   type="button"
                   onClick={() => startReview(heldQuantity)}
                   title={`Sell all ${formatQuantity(heldQuantity)} ${symbol}`}
-                  className="text-xs font-semibold text-brand hover:underline min-h-[44px] px-1"
+                  className="text-sm font-semibold text-brand hover:underline min-h-[44px] px-1"
                 >
-                  Sell all (<QuantityText value={heldQuantity} />)
+                  Sell all
                 </button>
               )}
             </div>
@@ -526,9 +627,10 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
                 id={fieldId}
                 type="text"
                 inputMode="decimal"
+                enterKeyHint="next"
                 value={amount}
                 onChange={handleAmountChange}
-                className="input-ink"
+                className="input-ink trade-amount-input"
                 placeholder={quantityPlaceholder(currentPrice)}
                 disabled={pending}
                 autoComplete="off"
@@ -536,14 +638,14 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
                 aria-describedby={errorId}
               />
               <div className="absolute inset-y-0 right-0 flex items-center pointer-events-none pr-3">
-                <span className="font-mono text-xs text-ink-mute">{symbol}</span>
+                <span className="font-mono text-sm text-ink-mute">{symbol}</span>
               </div>
             </div>
             {/* Live, accessible inline validation right under the field, so it is
                 visible wherever the field is (desktop ticket and phone sheet). */}
             <p
               id={errorId}
-              className={`font-mono text-xs mt-2 min-h-[1rem] ${inlineError ? 'text-down' : 'text-ink-mute'}`}
+              className={`font-mono text-sm mt-2 min-h-[1.25rem] ${inlineError ? 'text-down' : 'text-ink-mute'}`}
               aria-live="polite"
               data-testid="trade-inline-error"
             >
@@ -551,42 +653,38 @@ export function TradeTicket({ coinId, initialSide = 'BUY', onDone, onRequestAuth
             </p>
           </div>
 
-          <dl className="flex justify-between items-baseline py-3 border-y border-rule font-mono text-sm">
+          <dl className="trade-figure mt-2 !text-left flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
             <div>
-              <dt className="label mb-1">Unit price</dt>
-              <dd className="text-ink tnum">{formatPrice(currentPrice)}</dd>
+              <dt className="label mb-1">{side === 'BUY' ? 'Estimated cost' : 'Estimated proceeds'}</dt>
+              <dd className="numeral text-2xl text-ink break-all" data-testid="trade-estimate">{formatCurrency(estimatedTotal)}</dd>
             </div>
-            <div className="text-right">
-              <dt className="label mb-1">{side === 'BUY' ? 'Est. total' : 'Est. proceeds'}</dt>
-              <dd className="text-ink tnum font-bold">{formatCurrency(estimatedTotal)}</dd>
+            <div className="text-right ml-auto">
+              <dt className="label mb-1">Unit price</dt>
+              <dd className="font-mono text-ink tnum">{formatPrice(currentPrice)}</dd>
             </div>
           </dl>
 
-          <p className="text-xs text-ink-mute">
-            Cash · <span className="font-mono tnum text-ink-dim">{cash === null ? '—' : formatCurrency(cash)}</span>
-            {side === 'SELL' && (
-              <span className="ml-3" title={`Exact: ${formatQuantity(heldQuantity)} ${symbol}`}>
-                Held · <QuantityText className="font-mono tnum text-ink-dim" value={heldQuantity} symbol={symbol} />
-              </span>
-            )}
-            <span className="block mt-1">Executes at the server-locked live price — estimates only.</span>
+          <p className="text-xs text-ink-mute mt-3">
+            Executes at the server-locked live price — estimates only. You review before anything is placed.
           </p>
 
           {!provisioned && (
-            <p className="text-xs text-ink-mute" role="note">
+            <p className="text-xs text-ink-mute mt-2" role="note">
               Your first buy sets up your account on the server — the starting cash is added
               when the trade goes through.
             </p>
           )}
 
-          <Button
-            type="submit"
-            variant={side === 'BUY' ? 'buy' : 'sell'}
-            block
-            disabled={pending || !validation.canReview}
-          >
-            Review {side === 'BUY' ? 'buy' : 'sell'}
-          </Button>
+          <div className="trade-actions">
+            <Button
+              type="submit"
+              variant={side === 'BUY' ? 'buy' : 'sell'}
+              block
+              disabled={pending || !validation.canReview}
+            >
+              Review {side === 'BUY' ? 'buy' : 'sell'}
+            </Button>
+          </div>
         </form>
       )}
     </div>

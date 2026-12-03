@@ -290,13 +290,18 @@ export function PersistentProvider({ children }: { children: React.ReactNode }) 
           setAccountError(null);
         }
         // Always resync so the current identity gets board (+ account if authed).
-        await syncNow();
+        // NOT awaited (issue #39): the authoritative post-trade account is
+        // already adopted above, and the resync also reads the public
+        // signals/runtime/leaderboard feeds — a slow public endpoint must not
+        // hold the receipt back for seconds after the trade has executed.
+        void syncNow();
         return result;
       } catch (err) {
         // A domain rejection happened BEFORE any mutation server-side;
         // reconcile local state immediately rather than leaving a stale
         // balance behind. syncNow is already identity-gated.
-        if (err instanceof GameApiError) await syncNow();
+        // Not awaited either: the rejection reaches the player immediately.
+        if (err instanceof GameApiError) void syncNow();
         throw err;
       }
     },

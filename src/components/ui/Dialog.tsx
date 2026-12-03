@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 // Accessible Dialog/Sheet primitive — the ONE overlay implementation for
@@ -14,6 +14,11 @@ import { X } from 'lucide-react';
 //     one, open the next) rather than stacking — see AppShell (issue #38)
 //   - body scroll is locked while open
 //   - bottom sheet on phones, centred panel from sm up
+//   - adaptive height (issue #39): the overlay tracks the VISUAL viewport, so
+//     with the on-screen keyboard up the sheet ends above the keyboard and its
+//     sticky action row stays reachable; on short screens or with large text
+//     the sheet may fill the visible viewport and its body scrolls. The
+//     bottom edge respects the phone's safe area.
 
 interface DialogProps {
   open: boolean;
@@ -88,11 +93,44 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
     };
   }, [open]);
 
+  // Visual viewport tracking (issue #39). iOS Safari does not resize the
+  // layout viewport for the keyboard, so a bottom sheet sized in vh/dvh would
+  // sit underneath it. Skipped while pinch-zoomed (the layout is the truth).
+  const [visual, setVisual] = useState<{ height: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const viewport = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!viewport) return;
+    const update = () => {
+      if (Math.abs(viewport.scale - 1) > 0.01) {
+        setVisual(null);
+        return;
+      }
+      setVisual({ height: viewport.height, top: viewport.offsetTop });
+      // Keep the field being typed in on screen once the sheet has resized.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panelRef.current?.contains(active) && active.tagName === 'INPUT') {
+        window.requestAnimationFrame(() => active.scrollIntoView({ block: 'nearest' }));
+      }
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      setVisual(null);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex min-h-full items-end sm:items-center justify-center p-0 sm:p-6">
+    <div
+      className="fixed inset-x-0 top-0 h-[100dvh] z-50"
+      style={visual ? { height: `${visual.height}px`, top: `${visual.top}px` } : undefined}
+    >
+      <div className="flex h-full items-end sm:items-center justify-center p-0 sm:p-6">
         <div
           className="fixed inset-0 bg-black/70 backdrop-blur-sm"
           onClick={onClose}
@@ -104,9 +142,9 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
-          className={`relative w-full max-w-lg bg-card border border-rule rounded-t-2xl sm:rounded-2xl shadow-overlay max-h-[92vh] overflow-y-auto outline-none ${panelClassName}`.trim()}
+          className={`dialog-panel relative w-full max-w-lg bg-card border border-rule rounded-t-2xl sm:rounded-2xl shadow-overlay max-h-full flex flex-col outline-none ${panelClassName}`.trim()}
         >
-          <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-rule">
+          <div className="flex-none flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b border-rule">
             <h2 id={titleId} className="font-display text-xl sm:text-2xl font-bold text-ink leading-tight pr-8">
               {title}
             </h2>
@@ -121,7 +159,7 @@ export function Dialog({ open, onClose, title, children, panelClassName = '', hi
               </button>
             )}
           </div>
-          <div className="px-5 sm:px-6 py-5">{children}</div>
+          <div className="dialog-body flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-5">{children}</div>
         </div>
       </div>
     </div>
