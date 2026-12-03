@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { ArrowLeft, Crown, Flame, Gem, Moon, Skull, TrendingUp, Zap, Dices, AlertTriangle } from 'lucide-react';
 import { usePersistent } from '../context/PersistentContext.tsx';
 import { usePageTitle } from '../hooks/usePageTitle.ts';

@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router';
 import { Globe, LineChart, Trophy, Wallet } from 'lucide-react';
 import { Button } from '../ui/Button.tsx';
 

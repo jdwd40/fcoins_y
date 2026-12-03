@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 // After-Hours Exchange shared button. Variants map to the semantic palette:
 // buy = up/green, sell = down/red, primary = brand, ghost/subtle = surfaces.

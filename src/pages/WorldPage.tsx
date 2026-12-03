@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useMemo, useState } from 'react';
 import { ChevronDown, Crown, Flame, HelpCircle } from 'lucide-react';
 import { usePersistent } from '../context/PersistentContext.tsx';

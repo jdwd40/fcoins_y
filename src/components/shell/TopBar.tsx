@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { ChevronDown, Coins, HelpCircle, LogOut, Moon, Sun, Type, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePersistent } from '../../context/PersistentContext.tsx';
