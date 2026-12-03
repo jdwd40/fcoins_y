@@ -8,6 +8,8 @@ import { usePageTitle } from '../hooks/usePageTitle.ts';
 import { usePersistentTransactions } from '../hooks/usePersistentTransactions.ts';
 import { useShellServices } from '../components/shell/shellServices.ts';
 import { CoinSparkline } from '../components/CoinSparkline.tsx';
+import { useCoinWindowChange } from '../hooks/useCoinSparkline.ts';
+import { BOARD_SPARKLINE_RANGE, SPARKLINE_RANGE_LABEL, SPARKLINE_RANGE_SHORT } from '../utils/sparkline.ts';
 import { Button } from '../components/ui/Button.tsx';
 import { Card } from '../components/ui/Card.tsx';
 import { Badge } from '../components/ui/Badge.tsx';
@@ -39,6 +41,10 @@ import { topEntriesWithSelf } from '../utils/leaderboardGap.ts';
 import { formatModifierPct } from '../utils/formatModifierPct.ts';
 import { formatRemaining, remainingMs } from '../utils/persistentCountdown.ts';
 import { usePersistentCountdownTick } from '../hooks/usePersistentCountdown.ts';
+
+// Issue #34: the board's change column and sparkline share ONE labelled window.
+const BOARD_WINDOW_TAG = SPARKLINE_RANGE_SHORT[BOARD_SPARKLINE_RANGE];
+const BOARD_WINDOW_A11Y = `over the last ${SPARKLINE_RANGE_LABEL[BOARD_SPARKLINE_RANGE].replace('-', ' ')}s`;
 
 // Market (home): account summary, top movers, the market board, and the
 // right rail (leaderboard peek, live events, recent activity).
@@ -75,10 +81,10 @@ export function MarketPage() {
         <section aria-label="Top movers" className="mt-5">
           <div className="flex gap-4 overflow-x-auto world-strip-scroll pb-1">
             {movers.rising.length > 0 && (
-              <MoverGroup label="Rising" icon={<TrendingUp className="w-3.5 h-3.5 text-up" aria-hidden="true" />} coins={movers.rising} />
+              <MoverGroup label="Rising · 1m" icon={<TrendingUp className="w-3.5 h-3.5 text-up" aria-hidden="true" />} coins={movers.rising} />
             )}
             {movers.falling.length > 0 && (
-              <MoverGroup label="Falling" icon={<TrendingDown className="w-3.5 h-3.5 text-down" aria-hidden="true" />} coins={movers.falling} />
+              <MoverGroup label="Falling · 1m" icon={<TrendingDown className="w-3.5 h-3.5 text-down" aria-hidden="true" />} coins={movers.falling} />
             )}
           </div>
         </section>
@@ -142,7 +148,7 @@ export function MarketPage() {
               {/* Desktop rows */}
               <div className="hidden md:block">
                 <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto] gap-x-3 xl:gap-x-4 items-center px-4 py-2 border-b border-rule label" aria-hidden="true">
-                  <span>Coin</span><span>Price</span><span>1m</span><span>Spark</span><span>Your position</span><span className="sr-only">Trade</span>
+                  <span>Coin</span><span>Price</span><span>{BOARD_WINDOW_TAG} change</span><span>{BOARD_WINDOW_TAG} chart</span><span>Your position</span><span className="sr-only">Trade</span>
                 </div>
                 <ul className="divide-rule">
                   {boardCoins.map((coin) => (
@@ -364,6 +370,7 @@ function BoardRow({
 }) {
   const { openTrade } = useShellServices();
   const owned = !!holding && holding.quantity > 0;
+  const windowChange = useCoinWindowChange(coin);
   return (
     <li className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_auto] gap-x-3 xl:gap-x-4 items-center px-4 py-3 hover:bg-surface-2 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
@@ -381,8 +388,8 @@ function BoardRow({
         </div>
       </div>
       <div className="text-ink font-semibold"><Price value={coin.currentPrice} flash /></div>
-      <div><Delta pct={coin.recentChangePct} /></div>
-      <div className="w-full max-w-[140px]"><CoinSparkline coin={coin} cycleStartTime={null} /></div>
+      <div><Delta pct={windowChange.changePct} windowLabel={BOARD_WINDOW_A11Y} /></div>
+      <div className="w-full max-w-[140px]"><CoinSparkline coin={coin} cycleStartTime={null} compact /></div>
       <div className="font-mono text-xs tnum min-w-0">
         {owned && holding ? (
           // Value + coloured % (two lines at most); the £ P&L is in the title.
@@ -419,6 +426,7 @@ function BoardCard({
 }) {
   const { openTrade } = useShellServices();
   const owned = !!holding && holding.quantity > 0;
+  const windowChange = useCoinWindowChange(coin);
   return (
     <li className="relative px-4 py-2">
       {/* Whole card navigates via a real link; the Trade button sits above it. */}
@@ -428,13 +436,14 @@ function BoardCard({
         aria-label={`${coin.name} (${coin.symbol}) — open coin page`}
       />
       <div className="relative pointer-events-none">
-        {/* Line 1: avatar · name (all remaining width) · price + 1m delta. */}
+        {/* Line 1: avatar · name (all remaining width) · price + the change over
+            the sparkline's own window, tagged (issue #34). */}
         <div className="flex items-center gap-2.5">
           <CoinAvatar symbol={coin.symbol} coinId={coin.coinId} size="sm" />
           <span className="min-w-0 flex-1 font-semibold text-ink truncate">{coin.name}</span>
           <div className="flex items-baseline gap-2 shrink-0">
             <span className="font-semibold text-ink"><Price value={coin.currentPrice} flash /></span>
-            <Delta pct={coin.recentChangePct} className="text-xs" />
+            <Delta pct={windowChange.changePct} windowLabel={BOARD_WINDOW_A11Y} tag={BOARD_WINDOW_TAG} className="text-xs" />
           </div>
         </div>
         {/* Line 2: symbol · role/event badges · sparkline · Trade. The sparkline
