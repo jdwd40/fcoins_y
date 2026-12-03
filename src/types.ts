@@ -4,6 +4,44 @@
 // for BE response compatibility only and must not be offered in UI selectors.
 export type TimeRange = '5M' | '10M' | '30M' | '1H' | '2H' | '24H' | '7D' | '30D' | 'ALL';
 
+// POST /users/login request body.
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+// POST /users/register request body.
+export interface RegisterCredentials extends LoginCredentials {
+  username: string;
+}
+
+// User row as the backend sends it: keyed by `user_id`, with NUMERIC columns
+// serialised as strings.
+export interface BackendUser {
+  user_id: number;
+  username: string;
+  email: string;
+  funds: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+// POST /users/login success envelope. The token's claims are { user_id, iat, exp }.
+export interface AuthResponse {
+  success: boolean;
+  msg: string;
+  user: BackendUser;
+  token: string;
+}
+
+// Validated session user, as held in AuthContext and persisted to storage.
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  funds: number;
+}
+
 export interface Coin {
   coin_id: number;
   name: string;

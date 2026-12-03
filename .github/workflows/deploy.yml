@@ -35,7 +35,7 @@ jobs:
         run: |
           npm run test:ui
           npm run test:unit
-          npx tsc --noEmit
+          npx tsc -p tsconfig.app.json --noEmit
 
       - name: Build production bundle
         run: npm run build

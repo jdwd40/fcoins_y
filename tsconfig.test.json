@@ -1,0 +1,8 @@
+{
+  // Compiler settings for unit tests run by `node --import tsx --test`
+  // (TSX_TSCONFIG_PATH in package.json): the app's settings, JSX included,
+  // applied to the test files tsconfig.app.json excludes. Not a tsc project.
+  "extends": "./tsconfig.app.json",
+  "include": ["src"],
+  "exclude": []
+}

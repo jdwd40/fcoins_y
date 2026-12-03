@@ -34,8 +34,8 @@ window.ResizeObserver = globalThis.ResizeObserver;
 
 /** A JWT-shaped token (far-future expiry) the AuthProvider accepts. */
 export function fakeToken(userId) {
-  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
-  return `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ id: userId, exp: 4102444800 })}.sig`;
+  const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ user_id: userId, exp: 4102444800 })}.sig`;
 }
 
 /** Sign a user in the way AuthProvider restores a session on load. */
